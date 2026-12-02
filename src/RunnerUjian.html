@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><?= pageTitle ?> - <?= schoolName ?> | CBT Pro</title>
+  <?!= include('HeadAssets'); ?>
+  <?!= include('StyleCSS'); ?>
+</head>
+<body data-page="runner-ujian" data-role="SISWA">
+  <!-- Halaman Pengerjaan Ujian Siswa Mode Anticurang (Standalone Page) -->
+  <section id="examRunnerView" class="exam-runner-wrapper">
+    <header class="exam-header">
+      <div>
+        <strong id="runnerExamTitle" style="font-size:15.5px;">Memuat Ujian...</strong>
+        <div id="runnerExamMeta" class="text-muted" style="font-size:12px;">Mapel • Nama Siswa (NIS - Kelas)</div>
+      </div>
+
+      <div class="flex-gap">
+        <span id="cheatWarningBadge" class="badge badge-danger hidden">
+          <i class="fa-solid fa-triangle-exclamation"></i> Peringatan Pindah Tab: <span id="cheatWarningCount">0</span>x
+        </span>
+        <span id="autoSaveIndicator" class="badge badge-muted">
+          <i class="fa-solid fa-cloud-check"></i> Siap
+        </span>
+        <div class="exam-timer-box">
+          <i class="fa-solid fa-clock"></i> <span id="runnerTimerText">00:00:00</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="exam-body">
+      <div class="question-stage">
+        <div id="runnerWatermark" class="exam-watermark">CBT PRO • ANTICURANG</div>
+        <div class="question-stage-content">
+          <div class="flex-between mb-3" style="padding-bottom:10px; border-bottom:1px solid var(--border);">
+            <div class="flex-gap">
+              <span id="runnerQuestionCounter" class="badge badge-primary">SOAL NO. 1 DARI 1</span>
+              <span id="runnerQuestionTypeBadge" class="badge badge-muted">PG</span>
+            </div>
+            <label class="flex-gap" style="cursor:pointer; font-weight:600; color:var(--warning);">
+              <input id="runnerDoubtCheckbox" type="checkbox" onchange="toggleCurrentDoubt()">
+              Tandai Ragu-Ragu
+            </label>
+          </div>
+
+          <div id="runnerQuestionText" style="font-size:15.5px; line-height:1.65; margin-bottom:14px;"></div>
+          <div id="runnerQuestionImageBox"></div>
+          <div id="runnerAnswerOptionsArea" class="mt-3"></div>
+
+          <div class="flex-between mt-3" style="padding-top:16px; border-top:1px solid var(--border);">
+            <button id="btnPrevQuestion" type="button" class="btn btn-outline" onclick="navigateQuestion(-1)">
+              <i class="fa-solid fa-arrow-left"></i> Soal Sebelumnya
+            </button>
+            <button id="btnNextQuestion" type="button" class="btn btn-primary" onclick="navigateQuestion(1)">
+              Soal Berikutnya <i class="fa-solid fa-arrow-right"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <aside class="question-nav-panel">
+        <h4 style="margin:0 0 4px;">Navigasi Nomor Soal</h4>
+        <div class="text-muted" style="font-size:12px;">Klik nomor untuk berpindah soal</div>
+        <div id="runnerNumberGrid" class="q-number-grid"></div>
+
+        <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:14px; display:flex; flex-direction:column; gap:4px;">
+          <div><span class="badge badge-success">Hijau</span> Sudah Dijawab</div>
+          <div><span class="badge badge-warning">Kuning</span> Ragu-Ragu</div>
+          <div><span class="badge badge-muted">Putih</span> Belum Dijawab</div>
+        </div>
+
+        <button type="button" class="btn btn-success btn-lg" style="width:100%;" onclick="confirmFinishExam()">
+          <i class="fa-solid fa-paper-plane"></i> Selesai &amp; Kumpulkan Ujian
+        </button>
+      </aside>
+    </div>
+  </section>
+
+  <?!= include('CommonOverlays'); ?>
+  <?!= include('ModalVersion'); ?>
+  <?!= include('AppJS'); ?>
+  <?!= include('AppExamJS'); ?>
+</body>
+</html>

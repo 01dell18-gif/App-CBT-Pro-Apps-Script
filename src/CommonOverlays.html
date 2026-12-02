@@ -1,0 +1,56 @@
+<!-- Shared Overlays, Universal Modal, Auth Guard & Server State Bootstrap (CommonOverlays.html) -->
+<div id="loadingOverlay" class="loading-overlay hidden">
+  <div class="loading-box">
+    <div class="spinner"></div>
+    <div id="loadingText">Memuat data...</div>
+  </div>
+</div>
+
+<div id="toastContainer" class="toast-container"></div>
+
+<!-- Auth Guard Overlay Fallback (tampil bila akses halaman terproteksi tanpa sesi atau browser memblokir redirect otomatis) -->
+<div id="authGuardOverlay" class="auth-guard-overlay hidden">
+  <div class="auth-guard-card">
+    <div style="width:56px;height:56px;border-radius:16px;background:#dbeafe;color:#1d4ed8;display:flex;align-items:center;justify-content:center;font-size:24px;margin:0 auto 14px;">
+      <i class="fa-solid fa-shield-halved"></i>
+    </div>
+    <h3 id="authGuardTitle" style="margin:0 0 8px;font-size:18px;font-weight:800;color:var(--primary-dark);">Autentikasi Diperlukan</h3>
+    <p id="authGuardMessage" class="text-muted" style="margin:0 0 18px;font-size:13.5px;line-height:1.55;">
+      Silakan masuk terlebih dahulu untuk mengakses halaman ini.
+    </p>
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <a id="authGuardLink" href="<?= appUrl ?>?page=login" target="_top" class="btn btn-primary btn-lg" style="width:100%;">
+        <i class="fa-solid fa-right-to-bracket"></i> Masuk / Login CBT Pro
+      </a>
+      <a href="<?= appUrl ?>?page=portal" target="_top" class="btn btn-outline" style="width:100%;">
+        <i class="fa-solid fa-globe"></i> Kembali ke Web Publik
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- Universal Modal Backdrop -->
+<div id="universalModal" class="modal-backdrop hidden">
+  <div id="universalModalBox" class="modal-box">
+    <div class="modal-header">
+      <h3 id="universalModalTitle">Judul Modal</h3>
+      <button type="button" class="modal-close-btn" onclick="closeModal()">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+    <div id="universalModalBody" class="modal-body"></div>
+    <div id="universalModalFooter" class="modal-footer"></div>
+  </div>
+</div>
+
+<!-- Server-Side State Bootstrap -->
+<script>
+  window.CURRENT_PAGE = <?!= JSON.stringify(currentPage || 'portal') ?>;
+  window.INITIAL_PAGE = window.CURRENT_PAGE;
+  window.ACTIVE_GROUP = <?!= JSON.stringify(activeGroup || '') ?>;
+  window.PAGE_ROLE = <?!= JSON.stringify(pageRole || 'PUBLIC') ?>;
+  window.PAGE_PARAMS = <?!= JSON.stringify(params || {}).replace(/</g, '\\u003c') ?>;
+  window.APP_BASE_URL = <?!= JSON.stringify(appUrl || '') ?>;
+  window.APP_VERSION = <?!= JSON.stringify(appVersion || '') ?>;
+  window.APP_FALLBACK_LOGO = <?!= JSON.stringify(fallbackLogo || '') ?>;
+</script>

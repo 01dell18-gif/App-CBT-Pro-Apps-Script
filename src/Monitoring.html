@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><?= pageTitle ?> - <?= schoolName ?> | CBT Pro</title>
+  <?!= include('HeadAssets'); ?>
+  <?!= include('StyleCSS'); ?>
+</head>
+<body data-page="<?= currentPage ?>" data-role="GURU">
+  <section id="teacherAppView" class="app-layout">
+    <?!= include('Sidebar'); ?>
+    <div class="main-area">
+      <?!= include('Header'); ?>
+      <main class="content-body">
+        <!-- 13. Monitoring & Reset Login (Monitoring.html) -->
+        <section id="tabMonitoring" class="teacher-tab">
+          <div class="page-header">
+            <div>
+              <h2 class="page-title">Monitoring &amp; Reset Login</h2>
+              <p class="page-subtitle">Pantau status pengerjaan siswa, pelanggaran pindah tab, dan buka kunci login</p>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="loadMonitoringTable()"><i class="fa-solid fa-rotate"></i> Muat Ulang Monitoring</button>
+          </div>
+          <div class="card">
+            <div class="flex-gap mb-3">
+              <select id="monitoringExamSelect" class="form-control" style="max-width:420px;" onchange="loadMonitoringTable()"></select>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr><th>NIS &amp; Nama Siswa</th><th>Kelas</th><th>Ujian</th><th>Status Ujian</th><th>Status Login</th><th>Pelanggaran Pindah Tab</th><th>Aksi</th></tr>
+                </thead>
+                <tbody id="monitoringTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </section>
+
+  <?!= include('CommonOverlays'); ?>
+  <?!= include('ModalVersion'); ?>
+  <?!= include('AppJS'); ?>
+  <?!= include('AppExamJS'); ?>
+</body>
+</html>

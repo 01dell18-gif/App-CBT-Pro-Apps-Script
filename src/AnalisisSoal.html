@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><?= pageTitle ?> - <?= schoolName ?> | CBT Pro</title>
+  <?!= include('HeadAssets'); ?>
+  <?!= include('StyleCSS'); ?>
+</head>
+<body data-page="<?= currentPage ?>" data-role="GURU">
+  <section id="teacherAppView" class="app-layout">
+    <?!= include('Sidebar'); ?>
+    <div class="main-area">
+      <?!= include('Header'); ?>
+      <main class="content-body">
+        <!-- 12. Analisis Butir Soal (AnalisisSoal.html) -->
+        <section id="tabItemAnalysis" class="teacher-tab">
+          <div class="page-header no-print">
+            <div>
+              <h2 class="page-title">Analisis Butir Soal</h2>
+              <p class="page-subtitle">Evaluasi psikometrik Indeks Kesukaran (P), Daya Pembeda (D 27%), dan efektivitas pengecoh</p>
+            </div>
+            <div class="flex-gap">
+              <button type="button" class="btn btn-success" onclick="exportAnalysisToExcel()"><i class="fa-solid fa-file-excel"></i> Ekspor Analisis ke Excel</button>
+              <button type="button" class="btn btn-primary" onclick="printTeacherTab('tabItemAnalysis')"><i class="fa-solid fa-print"></i> Cetak Laporan Analisis</button>
+            </div>
+          </div>
+
+          <div class="card no-print">
+            <div class="form-grid-2">
+              <div class="flex-gap">
+                <select id="analysisExamSelect" class="form-control"></select>
+                <button type="button" class="btn btn-primary" onclick="loadItemAnalysisByExam()">Analisis Per Ujian</button>
+              </div>
+              <div class="flex-gap">
+                <select id="analysisSubjectSelect" class="form-control"></select>
+                <button type="button" class="btn btn-secondary" onclick="loadAnalysisBySubject()">Rekap Per Mapel</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="analysisSubjectCard" class="card hidden">
+            <h3 class="card-title"><i class="fa-solid fa-table"></i> Rekap Ujian Per Mata Pelajaran</h3>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead><tr><th>Nama Ujian</th><th>Mata Pelajaran</th><th>Tanggal</th><th>Jumlah Peserta</th><th>Rata-Rata Nilai</th><th>Persentase Ketuntasan</th><th>Buka Detail Butir</th></tr></thead>
+                <tbody id="analysisSubjectBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="analysisDetailCard" class="card hidden">
+            <div id="analysisLetterhead"></div>
+            <div class="stats-grid mt-2">
+              <div class="stat-card"><div><div id="anaRetained" class="stat-value">0</div><div class="stat-label">Soal Dipertahankan</div></div></div>
+              <div class="stat-card"><div><div id="anaRevised" class="stat-value">0</div><div class="stat-label">Soal Perlu Direvisi</div></div></div>
+              <div class="stat-card"><div><div id="anaDiscarded" class="stat-value">0</div><div class="stat-label">Soal Dibuang (D &lt; 0)</div></div></div>
+              <div class="stat-card"><div><div id="anaGroupSize" class="stat-value">0</div><div class="stat-label">Ukuran Kelompok Atas/Bawah (27%)</div></div></div>
+            </div>
+            <div id="analysisChartArea" class="form-grid-2 mb-3"></div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr><th>No</th><th>Jenis</th><th>Cuplikan Soal &amp; Kunci</th><th>Benar Penuh (B/JS)</th><th>Indeks Kesukaran (P)</th><th>Daya Pembeda (D)</th><th>Distribusi Pemilih Opsi &amp; Pengecoh</th><th>Rekomendasi</th><th>Catatan Metodologi</th></tr>
+                </thead>
+                <tbody id="analysisItemsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </section>
+
+  <?!= include('CommonOverlays'); ?>
+  <?!= include('ModalVersion'); ?>
+  <?!= include('AppJS'); ?>
+  <?!= include('AppExamJS'); ?>
+</body>
+</html>

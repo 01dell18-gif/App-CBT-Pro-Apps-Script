@@ -1,0 +1,22 @@
+{
+  "name": "cbt-pro-apps-script",
+  "version": "2.4.0",
+  "description": "CBT Pro - Sistem Ujian Berbasis Komputer (Google Apps Script & Google Sheets)",
+  "private": true,
+  "scripts": {
+    "login": "npx --yes @google/clasp login",
+    "status": "npx --yes @google/clasp show-file-status",
+    "deployments": "npx --yes @google/clasp deployments",
+    "push": "npx --yes @google/clasp push --force",
+    "watch": "npx --yes @google/clasp push --watch",
+    "deploy": "npx --yes @google/clasp deploy --description \"CBT Pro Auto Deploy\"",
+    "deploy:prod": "npx --yes @google/clasp deploy -i AKfycbymC1EYXJziICcZQZ7wGn7eds2ieAA-J21OjpEeo8zbz0naC-6mLtSPP9sv6Mk3q-2s -d \"CBT Pro Production Update\"",
+    "open": "npx --yes @google/clasp open-script",
+    "git:status": "git status -s",
+    "git:push": "git add -A && git commit -m \"Update CBT Pro\" && git push origin main",
+    "push:all": "npm run push && npm run deploy:prod && npm run git:push"
+  },
+  "devDependencies": {
+    "@google/clasp": "^3.4.1"
+  }
+}

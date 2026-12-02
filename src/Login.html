@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><?= pageTitle ?> - <?= schoolName ?> | CBT Pro</title>
+  <?!= include('HeadAssets'); ?>
+  <?!= include('StyleCSS'); ?>
+</head>
+<body data-page="login" data-role="PUBLIC">
+  <!-- Halaman Login Siswa & Guru (Standalone Page) -->
+  <section id="loginView" class="login-wrapper">
+    <div class="login-card">
+      <div class="flex-between mb-3" style="border-bottom:1px solid var(--border); padding-bottom:12px;">
+        <a href="<?= appUrl ?>?page=portal" target="_top" class="btn btn-outline btn-sm" onclick="return handleNavClick(event, 'portal')">
+          <i class="fa-solid fa-arrow-left"></i> Kembali ke Portal
+        </a>
+        <span class="badge badge-primary"><i class="fa-solid fa-lock"></i> Login CBT</span>
+      </div>
+
+      <div class="login-brand">
+        <img id="loginSchoolLogo" class="login-logo" src="<?= schoolLogo ?>" alt="Logo Sekolah" onerror="this.src='<?= fallbackLogo ?>'">
+        <h1 id="loginSchoolName" class="login-title"><?= schoolName ?></h1>
+        <p id="loginSubtitle" class="login-subtitle"><?= portalSub ?></p>
+      </div>
+
+      <!-- Jika pengguna sudah memiliki sesi aktif -->
+      <div id="alreadyLoggedInBox" class="hidden" style="margin-bottom:16px;">
+        <div class="setting-db-box" style="margin-bottom:14px;">
+          <div class="setting-db-box-icon"><i class="fa-solid fa-circle-check"></i></div>
+          <div style="flex:1; font-size:12.5px; color:#1e3a8a; line-height:1.5;">
+            Anda sudah masuk sebagai <strong id="alreadyLoggedInName">-</strong>.
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <a id="alreadyLoggedInLink" href="<?= appUrl ?>?page=dashboard" target="_top" class="btn btn-primary btn-lg" style="width:100%;">
+            <i class="fa-solid fa-gauge-high"></i> Lanjut ke Dashboard
+          </a>
+          <button type="button" class="btn btn-outline" style="width:100%;" onclick="handleLogout()">
+            <i class="fa-solid fa-right-from-bracket"></i> Ganti Akun / Keluar
+          </button>
+        </div>
+      </div>
+
+      <!-- Aktivasi Admin Pertama: tampil hanya jika sheet Teachers di database masih kosong -->
+      <div id="firstAdminSetupBox" class="hidden">
+        <div class="setting-db-box" style="margin-bottom:14px;">
+          <div class="setting-db-box-icon"><i class="fa-solid fa-user-shield"></i></div>
+          <div style="flex:1; font-size:12.5px; color:#1e3a8a; line-height:1.5;">
+            <strong>Aktivasi Admin Pertama.</strong> Belum ada akun Guru/Admin di database. Buat akun admin di bawah ini — data akan disimpan langsung ke sheet <strong>Teachers</strong>.
+          </div>
+        </div>
+        <form id="firstAdminForm" onsubmit="handleFirstAdminSubmit(event)">
+          <div class="form-group">
+            <label class="form-label" for="setupAdminName">Nama Lengkap Admin</label>
+            <input id="setupAdminName" type="text" class="form-control" required placeholder="Nama lengkap">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="setupAdminUsername">Username</label>
+            <input id="setupAdminUsername" type="text" class="form-control" required autocomplete="username" placeholder="Username login admin">
+          </div>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label" for="setupAdminPassword">Password</label>
+              <input id="setupAdminPassword" type="password" class="form-control" required minlength="6" autocomplete="new-password">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="setupAdminPassword2">Ulangi Password</label>
+              <input id="setupAdminPassword2" type="password" class="form-control" required minlength="6" autocomplete="new-password">
+            </div>
+          </div>
+          <button type="submit" class="btn btn-success btn-lg" style="width:100%;">
+            <i class="fa-solid fa-user-plus"></i> Simpan Akun Admin ke Database
+          </button>
+        </form>
+      </div>
+
+      <form id="loginForm" onsubmit="handleLoginSubmit(event)">
+        <div class="form-group">
+          <label class="form-label" for="loginUsername">Username atau NIS Siswa</label>
+          <input id="loginUsername" type="text" class="form-control" placeholder="Masukkan Username atau NIS" required autocomplete="username">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="loginPassword">Password</label>
+          <input id="loginPassword" type="password" class="form-control" placeholder="Masukkan Password" required autocomplete="current-password">
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg" style="width:100%; margin-top:6px;">
+          <i class="fa-solid fa-right-to-bracket"></i> Masuk Aplikasi
+        </button>
+      </form>
+
+      <div class="login-footer-note">
+        <i class="fa-solid fa-circle-info"></i>
+        Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti ujian.
+      </div>
+    </div>
+  </section>
+
+  <?!= include('CommonOverlays'); ?>
+  <?!= include('ModalVersion'); ?>
+  <?!= include('AppJS'); ?>
+</body>
+</html>

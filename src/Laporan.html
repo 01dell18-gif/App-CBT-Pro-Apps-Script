@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><?= pageTitle ?> - <?= schoolName ?> | CBT Pro</title>
+  <?!= include('HeadAssets'); ?>
+  <?!= include('StyleCSS'); ?>
+</head>
+<body data-page="<?= currentPage ?>" data-role="GURU">
+  <section id="teacherAppView" class="app-layout">
+    <?!= include('Sidebar'); ?>
+    <div class="main-area">
+      <?!= include('Header'); ?>
+      <main class="content-body">
+        <!-- 11. Laporan Hasil Ujian (Laporan.html) -->
+        <section id="tabResults" class="teacher-tab">
+          <div class="page-header no-print">
+            <div>
+              <h2 class="page-title">Laporan Hasil Ujian</h2>
+              <p class="page-subtitle">Peringkat nilai peserta, ketuntasan KKM, dan ekspor Excel/PDF</p>
+            </div>
+            <div class="flex-gap">
+              <button type="button" class="btn btn-success" onclick="exportResultsToExcel()"><i class="fa-solid fa-file-excel"></i> Ekspor Hasil ke Excel</button>
+              <button type="button" class="btn btn-primary" onclick="printTeacherTab('tabResults')"><i class="fa-solid fa-print"></i> Cetak Laporan / PDF</button>
+            </div>
+          </div>
+
+          <div class="card no-print">
+            <div class="flex-gap">
+              <select id="reportExamSelect" class="form-control" style="max-width:420px;"></select>
+              <button type="button" class="btn btn-primary" onclick="loadExamResultsReport()"><i class="fa-solid fa-magnifying-glass-chart"></i> Tampilkan Laporan</button>
+            </div>
+          </div>
+
+          <div id="resultsReportContainer" class="card hidden">
+            <div id="resultsLetterhead"></div>
+            <div class="stats-grid mt-2">
+              <div class="stat-card"><div><div id="resTotalParticipants" class="stat-value">0</div><div class="stat-label">Total Peserta Selesai</div></div></div>
+              <div class="stat-card"><div><div id="resAvgGrade" class="stat-value">0</div><div class="stat-label">Rata-Rata Kelas</div></div></div>
+              <div class="stat-card"><div><div id="resHighLow" class="stat-value">0 / 0</div><div class="stat-label">Nilai Tertinggi / Terendah</div></div></div>
+              <div class="stat-card"><div><div id="resPassRate" class="stat-value">0%</div><div id="resPassDetail" class="stat-label">Tuntas: 0 | Belum: 0</div></div></div>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Peringkat</th><th>NIS</th><th>Nama Siswa</th><th>Kelas</th><th>Benar</th><th>Salah</th><th>Kosong</th><th>Skor Perolehan</th><th>Nilai Akhir</th><th>Status Ketuntasan</th><th class="no-print">Rincian Jawaban</th></tr>
+                </thead>
+                <tbody id="resultsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </section>
+
+  <?!= include('CommonOverlays'); ?>
+  <?!= include('ModalVersion'); ?>
+  <?!= include('AppJS'); ?>
+  <?!= include('AppExamJS'); ?>
+</body>
+</html>

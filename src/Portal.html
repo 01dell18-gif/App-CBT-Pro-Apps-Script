@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><?= pageTitle ?> - <?= schoolName ?> | CBT Pro</title>
+  <?!= include('HeadAssets'); ?>
+  <?!= include('StyleCSS'); ?>
+</head>
+<body data-page="portal" data-role="PUBLIC">
+  <!-- Web Publik / Tampilan Awal Siswa & Pengunjung (Standalone Page) -->
+  <section id="portalView" class="portal-wrapper">
+    <!-- Bar Sesi: tampil saat Guru/Admin atau Siswa membuka Web Publik dalam keadaan login -->
+    <div id="portalSessionBar" class="portal-session-bar hidden">
+      <div class="portal-session-inner">
+        <span><i class="fa-solid fa-eye"></i> Mode pratinjau Web Publik • Login sebagai <strong id="portalSessionName">-</strong></span>
+        <a id="portalSessionBackLink" href="<?= appUrl ?>?page=dashboard" target="_top" class="btn btn-sm portal-session-btn" onclick="return handlePortalBackClick(event)">
+          <i class="fa-solid fa-gauge-high"></i> Kembali ke Dashboard
+        </a>
+      </div>
+    </div>
+
+    <!-- Top Navigation Bar Publik -->
+    <header class="portal-navbar">
+      <div class="portal-nav-container">
+        <div class="portal-brand">
+          <img id="portalSchoolLogo" src="<?= schoolLogo ?>" alt="Logo Sekolah" class="portal-logo" onerror="this.src='<?= fallbackLogo ?>'">
+          <div>
+            <h1 id="portalSchoolName" class="portal-title"><?= schoolName ?></h1>
+            <div id="portalAcademicSub" class="portal-subtitle"><?= portalSub ?></div>
+          </div>
+        </div>
+
+        <nav class="portal-links">
+          <a href="#portalHero" class="portal-link active">Beranda</a>
+          <a href="#portalJadwal" class="portal-link">Jadwal Ujian</a>
+          <a href="#portalTataTertib" class="portal-link">Tata Tertib</a>
+          <a href="#portalPanduan" class="portal-link">Panduan Soal</a>
+          <a href="#portalKontak" class="portal-link">Kontak &amp; Bantuan</a>
+        </nav>
+
+        <div class="portal-nav-action flex-gap">
+          <button type="button" class="portal-version-btn light hide-on-mobile" onclick="openVersionModal()" title="Klik untuk catatan rilis versi">
+            <span class="version-dot"></span>
+            <span>v<?= appVersion ?></span>
+            <span class="portal-version-tag">Pro</span>
+          </button>
+          <a href="<?= appUrl ?>?page=login" target="_top" class="btn btn-primary btn-portal-login portal-login-link" onclick="return handlePortalLoginClick(event)">
+            <i class="fa-solid fa-right-to-bracket"></i> <span class="portal-login-label" data-default-label="Masuk / Login CBT">Masuk / Login CBT</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <!-- Hero Section -->
+    <section id="portalHero" class="portal-hero-section">
+      <div class="portal-hero-container">
+        <div class="portal-hero-badge">
+          <i class="fa-solid fa-shield-halved"></i> Portal Resmi Ujian Sekolah Terintegrasi
+        </div>
+        <h2 class="portal-hero-title">
+          Pelaksanaan Ujian Daring Terstruktur, Jujur &amp; Nyaman
+        </h2>
+        <p class="portal-hero-desc">
+          Aplikasi CBT modern yang dirancang khusus untuk kenyamanan siswa dalam mengerjakan ujian secara tertib, dilengkapi teknologi proteksi anti-curang, penyimpanan jawaban instan, dan timer terpusat.
+        </p>
+
+        <div class="portal-hero-cta">
+          <a href="<?= appUrl ?>?page=login" target="_top" class="btn btn-primary btn-lg btn-hero-start portal-login-link" onclick="return handlePortalLoginClick(event)">
+            <i class="fa-solid fa-arrow-right-to-bracket"></i> <span class="portal-login-label" data-default-label="Masuk Ruang Ujian Siswa">Masuk Ruang Ujian Siswa</span>
+          </a>
+          <a href="#portalJadwal" class="btn btn-outline btn-lg btn-hero-schedule">
+            <i class="fa-solid fa-calendar-check"></i> Cek Jadwal Ujian
+          </a>
+        </div>
+
+        <!-- 4 Fitur Unggulan -->
+        <div class="portal-feature-grid">
+          <div class="portal-feature-card">
+            <div class="portal-feature-icon" style="background:#dbeafe; color:#1d4ed8;">
+              <i class="fa-solid fa-shield-check"></i>
+            </div>
+            <h4>Proteksi Anti-Curang</h4>
+            <p>Deteksi otomatis keluar jendela &amp; layar penuh untuk menjamin kejujuran ujian.</p>
+          </div>
+          <div class="portal-feature-card">
+            <div class="portal-feature-icon" style="background:#dcfce7; color:#16a34a;">
+              <i class="fa-solid fa-cloud-arrow-up"></i>
+            </div>
+            <h4>Auto-Save Realtime</h4>
+            <p>Setiap jawaban otomatis tersimpan ke server cloud seketika saat memilih opsi.</p>
+          </div>
+          <div class="portal-feature-card">
+            <div class="portal-feature-icon" style="background:#fef3c7; color:#d97706;">
+              <i class="fa-solid fa-stopwatch"></i>
+            </div>
+            <h4>Timer Presisi Terpusat</h4>
+            <p>Hitung mundur tersinkronisasi server aman dari manipulasi jam perangkat lokal.</p>
+          </div>
+          <div class="portal-feature-card">
+            <div class="portal-feature-icon" style="background:#e0f2fe; color:#0284c7;">
+              <i class="fa-solid fa-mobile-screen-button"></i>
+            </div>
+            <h4>Responsif HP &amp; PC</h4>
+            <p>Didesain nyaman digunakan pada layar ponsel cerdas, tablet, maupun komputer.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Jadwal Pelaksanaan Ujian -->
+    <section id="portalJadwal" class="portal-section">
+      <div class="portal-section-container">
+        <div class="portal-section-header">
+          <span class="portal-section-tag"><i class="fa-solid fa-calendar-days"></i> Kalender Ujian</span>
+          <h3 class="portal-section-title">Jadwal Pelaksanaan Ujian</h3>
+          <p class="portal-section-desc">
+            Pastikan Anda mengecek waktu mulai dan durasi pengerjaan sesuai dengan kelas masing-masing.
+          </p>
+        </div>
+
+        <div class="portal-schedule-filter-box">
+          <div class="portal-search-wrapper">
+            <i class="fa-solid fa-magnifying-glass portal-search-icon"></i>
+            <input id="portalScheduleSearch" type="text" class="form-control portal-search-input" placeholder="Ketik nama mata pelajaran atau kelas..." oninput="filterPortalSchedules()">
+          </div>
+          <div class="portal-schedule-stats">
+            <span id="portalExamCountBadge" class="badge badge-primary">0 Ujian Terdaftar</span>
+          </div>
+        </div>
+
+        <div id="portalScheduleCardsGrid" class="portal-schedule-grid">
+          <div class="portal-schedule-empty text-center text-muted">
+            <div class="spinner" style="width:28px;height:28px;margin:20px auto 10px;"></div>
+            Memuat jadwal ujian terbaru...
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tata Tertib Peserta Ujian -->
+    <section id="portalTataTertib" class="portal-section portal-section-alt">
+      <div class="portal-section-container">
+        <div class="portal-section-header">
+          <span class="portal-section-tag" style="background:#fee2e2; color:#dc2626;"><i class="fa-solid fa-triangle-exclamation"></i> Petunjuk Wajib</span>
+          <h3 class="portal-section-title">Tata Tertib Peserta Ujian</h3>
+          <p class="portal-section-desc">
+            Harap membaca dan mematuhi seluruh peraturan pelaksanaan ujian berikut ini demi kelancaran evaluasi.
+          </p>
+        </div>
+
+        <div class="portal-rules-grid">
+          <div class="portal-rule-card">
+            <div class="portal-rule-number">01</div>
+            <div class="portal-rule-content">
+              <h4>Akun &amp; Kredensial Login</h4>
+              <p>Siswa wajib login menggunakan <strong>NIS</strong> (atau Username) dan <strong>Password</strong> resmi yang telah diberikan proktor/panitia ujian.</p>
+            </div>
+          </div>
+
+          <div class="portal-rule-card">
+            <div class="portal-rule-number">02</div>
+            <div class="portal-rule-content">
+              <h4>Kesiapan Perangkat &amp; Daya</h4>
+              <p>Pastikan daya baterai ponsel/komputer terisi minimal <strong>80%</strong> dan memiliki koneksi internet yang stabil selama pengerjaan.</p>
+            </div>
+          </div>
+
+          <div class="portal-rule-card">
+            <div class="portal-rule-number">03</div>
+            <div class="portal-rule-content">
+              <h4>Larangan Pindah Tab / Layar</h4>
+              <p>Dilarang keras membuka tab lain, aplikasi lain, meminimalkan browser, split-screen, atau tangkapan layar. Sistem akan membunyikan alarm dan mencatat pelanggaran.</p>
+            </div>
+          </div>
+
+          <div class="portal-rule-card">
+            <div class="portal-rule-number">04</div>
+            <div class="portal-rule-content">
+              <h4>Penyelamatan Sesi &amp; Re-login</h4>
+              <p>Jika jaringan terputus atau peramban tidak sengaja tertutup, segera login kembali dan klik <em>Lanjutkan Ujian</em>. Jawaban Anda tetap tersimpan utuh.</p>
+            </div>
+          </div>
+
+          <div class="portal-rule-card">
+            <div class="portal-rule-number">05</div>
+            <div class="portal-rule-content">
+              <h4>Tanda Ragu-Ragu &amp; Navigasi</h4>
+              <p>Gunakan tombol nomor soal untuk berpindah butir soal. Tandai <em>Ragu-Ragu</em> (warna kuning) jika Anda masih ingin meninjau jawaban sebelum waktu selesai.</p>
+            </div>
+          </div>
+
+          <div class="portal-rule-card">
+            <div class="portal-rule-number">06</div>
+            <div class="portal-rule-content">
+              <h4>Pengumpulan Lembar Jawaban</h4>
+              <p>Pastikan semua nomor berwarna hijau (sudah dijawab) sebelum menekan tombol <strong>Selesai &amp; Kumpulkan</strong>. Jika waktu habis, jawaban otomatis dikumpulkan.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Ragam Tipe Soal & Panduan Pengerjaan -->
+    <section id="portalPanduan" class="portal-section">
+      <div class="portal-section-container">
+        <div class="portal-section-header">
+          <span class="portal-section-tag"><i class="fa-solid fa-list-check"></i> Ragam Tipe Soal</span>
+          <h3 class="portal-section-title">Model Soal CBT Pro</h3>
+          <p class="portal-section-desc">
+            Aplikasi mendukung 4 format soal interaktif dengan visual yang ramah layar sentuh ponsel.
+          </p>
+        </div>
+
+        <div class="portal-qtype-grid">
+          <div class="portal-qtype-card">
+            <span class="badge badge-primary">Pilihan Ganda (PG)</span>
+            <h4>Pilihan Ganda Tunggal</h4>
+            <p>Pilihlah <strong>satu</strong> opsi jawaban paling tepat di antara pilihan A, B, C, D, atau E. Cukup klik/sentuh kartu pilihan.</p>
+          </div>
+          <div class="portal-qtype-card">
+            <span class="badge badge-success">PG Kompleks (PGK)</span>
+            <h4>Pilihan Ganda Kompleks</h4>
+            <p>Pilihlah <strong>lebih dari satu</strong> pernyataan yang bernilai benar dengan mencentang kotak opsi yang sesuai.</p>
+          </div>
+          <div class="portal-qtype-card">
+            <span class="badge badge-warning">Menjodohkan</span>
+            <h4>Menjodohkan Pernyataan</h4>
+            <p>Pasangkan pernyataan pada tabel sebelah kiri dengan memilih jawaban yang tepat pada menu pilihan di sebelah kanan.</p>
+          </div>
+          <div class="portal-qtype-card">
+            <span class="badge badge-danger">Benar / Salah</span>
+            <h4>Pernyataan Benar / Salah</h4>
+            <p>Tentukan validitas setiap pernyataan dengan memilih kolom <strong>BENAR</strong> atau <strong>SALAH</strong> pada tiap baris.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ / Pertanyaan Umum -->
+    <section class="portal-section portal-section-alt">
+      <div class="portal-section-container" style="max-width:860px;">
+        <div class="portal-section-header">
+          <span class="portal-section-tag"><i class="fa-solid fa-circle-question"></i> Bantuan &amp; FAQ</span>
+          <h3 class="portal-section-title">Pertanyaan Sering Diajukan</h3>
+        </div>
+
+        <div class="portal-faq-list">
+          <details class="portal-faq-item" open>
+            <summary class="portal-faq-summary">
+              <span>Bagaimana jika akun saya terkunci di perangkat lain?</span>
+              <i class="fa-solid fa-chevron-down faq-chevron"></i>
+            </summary>
+            <div class="portal-faq-body">
+              Jika muncul notifikasi bahwa akun Anda sedang aktif di perangkat lain, silakan hubungi Pengawas Ruang atau Proktor sekolah untuk meminta <strong>Reset Login</strong>.
+            </div>
+          </details>
+
+          <details class="portal-faq-item">
+            <summary class="portal-faq-summary">
+              <span>Apakah jawaban saya hilang jika gawai kehabisan baterai?</span>
+              <i class="fa-solid fa-chevron-down faq-chevron"></i>
+            </summary>
+            <div class="portal-faq-body">
+              Tidak. Sistem CBT Pro menerapkan fitur <strong>Auto-Save Realtime</strong>. Setiap kali Anda memilih opsi jawaban, data langsung tersimpan di cloud. Anda dapat login kembali dan melanjutkan sisa waktu ujian.
+            </div>
+          </details>
+
+          <details class="portal-faq-item">
+            <summary class="portal-faq-summary">
+              <span>Apakah saya bisa melihat pembahasan setelah ujian selesai?</span>
+              <i class="fa-solid fa-chevron-down faq-chevron"></i>
+            </summary>
+            <div class="portal-faq-body">
+              Jika guru atau pengelola ujian mengaktifkan opsi <em>Publikasi Nilai &amp; Pembahasan</em>, Anda dapat menekan tombol <strong>Lihat Pembahasan</strong> pada riwayat ujian di Dashboard Siswa.
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Footer Publik -->
+    <footer id="portalKontak" class="portal-footer">
+      <div class="portal-footer-container">
+        <div class="portal-footer-brand">
+          <img id="portalFooterLogo" src="<?= schoolLogo ?>" alt="Logo" class="portal-footer-logo" onerror="this.src='<?= fallbackLogo ?>'">
+          <div>
+            <div id="portalFooterSchoolName" style="font-weight:800; font-size:16px;"><?= schoolName ?></div>
+            <div id="portalFooterSchoolAddress" style="font-size:12.5px; opacity:0.8; margin-top:3px;"><?= schoolAddress ?></div>
+          </div>
+        </div>
+
+        <div class="portal-footer-actions">
+          <button type="button" class="portal-version-btn" onclick="openVersionModal()" title="Klik untuk catatan rilis versi">
+            <span class="version-dot"></span>
+            <span>CBT Pro <strong>v<?= appVersion ?></strong></span>
+            <span class="portal-version-tag">Stabil</span>
+            <i class="fa-solid fa-circle-info"></i>
+          </button>
+          <a href="<?= appUrl ?>?page=login" target="_top" class="btn btn-primary portal-login-link" onclick="return handlePortalLoginClick(event)">
+            <i class="fa-solid fa-right-to-bracket"></i> <span class="portal-login-label" data-default-label="Masuk Ruang Ujian">Masuk Ruang Ujian</span>
+          </a>
+        </div>
+      </div>
+      <div class="portal-footer-bottom">
+        &copy; 2026 CBT Pro • Sistem Ujian Berbasis Komputer &amp; Spreadsheet Database. Seluruh hak cipta dilindungi.
+      </div>
+    </footer>
+  </section>
+
+  <script>
+    window.INITIAL_PORTAL_DATA = <?!= JSON.stringify(initialPortalData || null).replace(/</g, '\\u003c') ?>;
+  </script>
+  <?!= include('CommonOverlays'); ?>
+  <?!= include('ModalVersion'); ?>
+  <?!= include('AppJS'); ?>
+</body>
+</html>

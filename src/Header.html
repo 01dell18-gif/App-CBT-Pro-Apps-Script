@@ -1,0 +1,31 @@
+<!-- Topbar Header Navbar Atas (Header.html) -->
+<header class="topbar no-print">
+  <div class="flex-gap">
+    <button type="button" class="menu-toggle" onclick="toggleSidebar()" aria-label="Buka Menu">
+      <i class="fa-solid fa-bars"></i>
+    </button>
+    <div>
+      <strong id="topbarSchoolTitle"><?= schoolName ?></strong>
+      <div id="topbarAcademicSub" class="text-muted" style="font-size:11.5px;"><?= academicSub ?></div>
+    </div>
+  </div>
+  <div class="flex-gap">
+    <span id="headerSyncBadge" class="header-sync-badge hidden">
+      <i class="fa-solid fa-arrows-rotate fa-spin"></i> <span class="hide-on-mobile">Sinkronisasi...</span>
+    </span>
+    <!-- Tautan Pintasan Menuju Web Publik Siswa -->
+    <a href="<?= appUrl ?>?page=portal" target="_top" class="btn btn-outline btn-sm btn-header-portal" onclick="return handleNavClick(event, 'portal')" title="Lihat Tampilan Web Publik Siswa">
+      <i class="fa-solid fa-globe"></i> <span class="hide-on-mobile">Web Publik</span>
+    </a>
+    <button type="button" class="header-version-pill" onclick="openVersionModal()" title="Lihat Catatan Rilis v<?= appVersion ?>">
+      <span class="header-version-dot"></span>
+      <span>v<?= appVersion ?> Pro</span>
+    </button>
+    <span class="badge badge-primary">
+      <i class="fa-solid fa-user-tie"></i> <span id="topbarTeacherName">Admin</span>
+    </span>
+    <button type="button" class="btn btn-outline btn-sm" onclick="refreshCurrentPage()">
+      <i class="fa-solid fa-rotate"></i> Segarkan
+    </button>
+  </div>
+</header>

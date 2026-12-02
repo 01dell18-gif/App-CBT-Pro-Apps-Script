@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><?= pageTitle ?> - <?= schoolName ?> | CBT Pro</title>
+  <?!= include('HeadAssets'); ?>
+  <?!= include('StyleCSS'); ?>
+</head>
+<body data-page="<?= currentPage ?>" data-role="GURU">
+  <section id="teacherAppView" class="app-layout">
+    <?!= include('Sidebar'); ?>
+    <div class="main-area">
+      <?!= include('Header'); ?>
+      <main class="content-body">
+        <!-- 6. Menu Data Siswa & Impor Excel (DataMurid.html) -->
+        <section id="tabStudents" class="teacher-tab">
+          <div class="page-header">
+            <div>
+              <h2 class="page-title">Data Siswa &amp; Impor Excel</h2>
+              <p class="page-subtitle">Kelola peserta ujian, impor massal .xlsx, dan status kunci login</p>
+            </div>
+            <div class="flex-gap">
+              <button type="button" class="btn btn-outline" onclick="downloadStudentExcelTemplate()"><i class="fa-solid fa-file-excel"></i> Download Template Excel Siswa</button>
+              <label class="btn btn-secondary" style="margin:0;">
+                <i class="fa-solid fa-file-import"></i> Impor File Excel (.xlsx)
+                <input id="importStudentExcelInput" type="file" accept=".xlsx,.xls" class="hidden" onchange="handleImportStudentExcel(event)">
+              </label>
+              <button type="button" class="btn btn-primary" onclick="openStudentModal()"><i class="fa-solid fa-plus"></i> Tambah Siswa</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="form-grid-2 mb-2">
+              <input id="searchStudentInput" type="text" class="form-control" placeholder="Cari NIS, NISN, atau Nama Siswa..." oninput="renderStudentsTable()">
+              <select id="filterStudentClass" class="form-control" onchange="renderStudentsTable()"></select>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr><th>NIS</th><th>NISN</th><th>Nama Lengkap Siswa</th><th>Kelas</th><th>Username Login</th><th>Status Login</th><th>Aksi</th></tr>
+                </thead>
+                <tbody id="studentsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </section>
+
+  <?!= include('CommonOverlays'); ?>
+  <?!= include('ModalVersion'); ?>
+  <?!= include('AppJS'); ?>
+  <?!= include('AppExamJS'); ?>
+</body>
+</html>

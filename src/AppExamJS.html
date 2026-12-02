@@ -1,0 +1,1049 @@
+<script>
+  /* =========================================================
+   * MANAJEMEN UJIAN
+   * ========================================================= */
+
+  function renderExamsTable() {
+    var tbody = document.getElementById('examsTableBody');
+    if (!tbody) return;
+    var list = STATE.master.exams;
+    tbody.innerHTML = list.length === 0
+      ? '<tr><td colspan="8" class="text-center text-muted">Belum ada jadwal ujian.</td></tr>'
+      : list.map(function (ex) {
+          var clsBadges = (ex.ClassNames || []).map(function (cn) {
+            return '<span class="badge badge-muted" style="margin:2px;">' + escapeHtml(cn) + '</span>';
+          }).join('');
+          return '<tr>' +
+            '<td><strong>' + escapeHtml(ex.ExamTitle) + '</strong><br><small class="text-muted">' + escapeHtml(ex.SubjectName) + '</small></td>' +
+            '<td>' + (clsBadges || '-') + '</td>' +
+            '<td>' + escapeHtml(ex.ExamDate) + '<br><small class="text-muted">' + escapeHtml(ex.StartTime) + ' - ' + escapeHtml(ex.EndTime) + '</small></td>' +
+            '<td>' + ex.DurationMinutes + ' Menit<br><small class="text-muted">' + ex.QuestionCount + ' Soal (' + ex.SelectionMethod + ')</small></td>' +
+            '<td><span class="badge badge-primary">' + escapeHtml(ex.Token || 'Tanpa Token') + '</span></td>' +
+            '<td>KKM: <strong>' + ex.KKM + '</strong><br><small class="text-muted">' + (ex.ShowScore ? 'Nilai Tampil' : 'Nilai Sembunyi') + '</small></td>' +
+            '<td>' + renderExamStatusBadge(ex.Status) + '</td>' +
+            '<td class="flex-gap">' +
+              '<button class="btn btn-secondary btn-sm" title="Analisis" onclick="openAnalysisForExam(\'' + ex.ExamID + '\')"><i class="fa-solid fa-chart-line"></i></button>' +
+              '<button class="btn btn-outline btn-sm" title="Edit" onclick="openExamModal(\'' + ex.ExamID + '\')"><i class="fa-solid fa-pen-to-square"></i></button>' +
+              '<button class="btn btn-danger btn-sm" title="Hapus" onclick="confirmDeleteExam(\'' + ex.ExamID + '\')"><i class="fa-solid fa-trash-can"></i></button>' +
+            '</td></tr>';
+        }).join('');
+  }
+
+  function openAnalysisForExam(examId) {
+    navigateTo('analisis', { examId: examId }, 'Buka Analisis Butir Soal');
+  }
+
+  function randomExamToken() {
+    var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    var out = '';
+    for (var i = 0; i < 6; i++) out += chars.charAt(Math.floor(Math.random() * chars.length));
+    return out;
+  }
+
+  function openExamModal(examId) {
+    var ex = STATE.master.exams.find(function (x) { return x.ExamID === examId; }) || {
+      Status: 'Aktif',
+      ExamDate: new Date().toISOString().slice(0, 10),
+      StartTime: '07:30',
+      EndTime: '12:00',
+      DurationMinutes: 60,
+      SelectionMethod: 'RANDOM',
+      QuestionCount: 20,
+      Token: randomExamToken(),
+      MaxAttempts: 1,
+      KKM: 75,
+      RandomizeQuestions: true,
+      RandomizeOptions: true,
+      ShowScore: true,
+      ShowDiscussion: false,
+      ClassIDs: []
+    };
+
+    var subOpts = STATE.master.subjects.map(function (s) {
+      return '<option value="' + s.SubjectID + '" ' + (ex.SubjectID === s.SubjectID ? 'selected' : '') + '>' + escapeHtml(s.SubjectName) + '</option>';
+    }).join('');
+    var bankOpts = STATE.master.banks.map(function (b) {
+      return '<option value="' + b.BankID + '" ' + (ex.BankID === b.BankID ? 'selected' : '') + '>' + escapeHtml(b.BankTitle) + ' (' + b.QuestionCount + ' soal)</option>';
+    }).join('');
+    var clsChecks = STATE.master.classes.map(function (c) {
+      var chk = (ex.ClassIDs || []).indexOf(c.ClassID) !== -1 ? 'checked' : '';
+      return '<label class="flex-gap" style="margin-right:12px;"><input type="checkbox" name="exClassChk" value="' + c.ClassID + '" ' + chk + '> ' + escapeHtml(c.ClassName) + '</label>';
+    }).join('');
+
+    var body =
+      '<div class="form-grid-2">' +
+        '<div class="form-group"><label class="form-label">Nama Ujian *</label><input id="mdlExTitle" class="form-control" value="' + escapeHtml(ex.ExamTitle || '') + '" placeholder="Misal: Sumatif Akhir Semester"></div>' +
+        '<div class="form-group"><label class="form-label">Mata Pelajaran *</label><select id="mdlExSubj" class="form-control">' + subOpts + '</select></div>' +
+        '<div class="form-group"><label class="form-label">Sumber Bank Soal *</label><select id="mdlExBank" class="form-control" onchange="loadExamManualQuestions(\'' + (examId || '') + '\')">' + bankOpts + '</select></div>' +
+        '<div class="form-group"><label class="form-label">Status Ujian *</label><select id="mdlExStatus" class="form-control">' +
+          '<option value="Draft" ' + (ex.Status === 'Draft' ? 'selected' : '') + '>Draft</option>' +
+          '<option value="Terjadwal" ' + (ex.Status === 'Terjadwal' ? 'selected' : '') + '>Terjadwal</option>' +
+          '<option value="Aktif" ' + (ex.Status === 'Aktif' ? 'selected' : '') + '>Aktif</option>' +
+          '<option value="Selesai" ' + (ex.Status === 'Selesai' ? 'selected' : '') + '>Selesai</option>' +
+        '</select></div>' +
+      '</div>' +
+      '<div class="form-group"><label class="form-label">Kelas Peserta Ujian *</label><div class="flex-gap">' + (clsChecks || '<span class="text-muted">Belum ada kelas</span>') + '</div></div>' +
+      '<div class="form-grid-3">' +
+        '<div class="form-group"><label class="form-label">Tanggal Ujian *</label><input id="mdlExDate" type="date" class="form-control" value="' + escapeHtml(ex.ExamDate) + '"></div>' +
+        '<div class="form-group"><label class="form-label">Jam Mulai *</label><input id="mdlExStart" type="time" class="form-control" value="' + escapeHtml(ex.StartTime) + '"></div>' +
+        '<div class="form-group"><label class="form-label">Jam Selesai *</label><input id="mdlExEnd" type="time" class="form-control" value="' + escapeHtml(ex.EndTime) + '"></div>' +
+      '</div>' +
+      '<div class="form-grid-3">' +
+        '<div class="form-group"><label class="form-label">Durasi (Menit) *</label><input id="mdlExDur" type="number" min="5" class="form-control" value="' + ex.DurationMinutes + '"></div>' +
+        '<div class="form-group"><label class="form-label">Metode Penyusunan Soal</label><select id="mdlExMethod" class="form-control" onchange="toggleExamMethodFields(\'' + (examId || '') + '\')">' +
+          '<option value="RANDOM" ' + (ex.SelectionMethod === 'RANDOM' ? 'selected' : '') + '>Ambil Otomatis / Acak dari Bank Soal</option>' +
+          '<option value="MANUAL" ' + (ex.SelectionMethod === 'MANUAL' ? 'selected' : '') + '>Pilih Soal Secara Manual</option>' +
+        '</select></div>' +
+        '<div id="mdlExQCountBox" class="form-group ' + (ex.SelectionMethod === 'MANUAL' ? 'hidden' : '') + '"><label class="form-label">Jumlah Soal Diambil</label><input id="mdlExQCount" type="number" min="1" class="form-control" value="' + ex.QuestionCount + '"></div>' +
+      '</div>' +
+      '<div id="mdlExManualBox" class="form-group ' + (ex.SelectionMethod === 'MANUAL' ? '' : 'hidden') + '">' +
+        '<label class="form-label">Pilih Butir Soal Manual</label>' +
+        '<div id="mdlManualQuestionsList" style="max-height:190px; overflow-y:auto; border:1px solid var(--border); border-radius:8px; padding:10px;"></div>' +
+      '</div>' +
+      '<div class="form-grid-3">' +
+        '<div class="form-group"><label class="form-label">Token Ujian (Opsional)</label><input id="mdlExToken" class="form-control" style="text-transform:uppercase;" value="' + escapeHtml(ex.Token || '') + '"></div>' +
+        '<div class="form-group"><label class="form-label">Batas Percobaan</label><input id="mdlExMaxAtt" type="number" min="1" class="form-control" value="' + ex.MaxAttempts + '"></div>' +
+        '<div class="form-group"><label class="form-label">Standar KKM</label><input id="mdlExKkm" type="number" min="0" max="100" class="form-control" value="' + ex.KKM + '"></div>' +
+      '</div>' +
+      '<div class="form-grid-2">' +
+        '<label class="flex-gap"><input id="mdlExRandQ" type="checkbox" ' + (ex.RandomizeQuestions ? 'checked' : '') + '> Acak Urutan Nomor Soal</label>' +
+        '<label class="flex-gap"><input id="mdlExRandO" type="checkbox" ' + (ex.RandomizeOptions ? 'checked' : '') + '> Acak Urutan Pilihan Jawaban</label>' +
+        '<label class="flex-gap"><input id="mdlExShowScore" type="checkbox" ' + (ex.ShowScore ? 'checked' : '') + '> Publikasikan Nilai ke Siswa</label>' +
+        '<label class="flex-gap"><input id="mdlExShowDisc" type="checkbox" ' + (ex.ShowDiscussion ? 'checked' : '') + '> Izinkan Siswa Melihat Pembahasan</label>' +
+      '</div>';
+
+    openModal(examId ? 'Edit Jadwal Ujian' : 'Buat Ujian Baru', body,
+      '<button class="btn btn-outline" onclick="closeModal()">Batal</button><button class="btn btn-primary" onclick="submitExamModal(\'' + (examId || '') + '\')">Simpan Ujian</button>', true);
+
+    if (ex.SelectionMethod === 'MANUAL') loadExamManualQuestions(examId || '');
+  }
+
+  function toggleExamMethodFields(examId) {
+    var m = document.getElementById('mdlExMethod').value;
+    document.getElementById('mdlExQCountBox').classList.toggle('hidden', m === 'MANUAL');
+    document.getElementById('mdlExManualBox').classList.toggle('hidden', m !== 'MANUAL');
+    if (m === 'MANUAL') loadExamManualQuestions(examId);
+  }
+
+  function loadExamManualQuestions(examId) {
+    if (document.getElementById('mdlExMethod').value !== 'MANUAL') return;
+    var bankId = document.getElementById('mdlExBank').value;
+    var listEl = document.getElementById('mdlManualQuestionsList');
+    listEl.innerHTML = 'Memuat soal...';
+    Promise.all([
+      callBackend('getQuestionsByFilter', [STATE.token, { BankID: bankId }], null),
+      examId ? callBackend('getExamSelectedQuestionIds', [STATE.token, examId], null) : Promise.resolve({ questionIds: [] })
+    ]).then(function (results) {
+      var qs = (results[0] && results[0].questions) || [];
+      var selected = (results[1] && results[1].questionIds) || [];
+      listEl.innerHTML = qs.length === 0
+        ? '<span class="text-muted">Bank soal ini belum memiliki soal.</span>'
+        : qs.map(function (q, i) {
+            var chk = selected.indexOf(q.QuestionID) !== -1 ? 'checked' : '';
+            return '<label class="flex-gap" style="margin-bottom:6px; align-items:flex-start;">' +
+              '<input type="checkbox" name="exManualQChk" value="' + q.QuestionID + '" ' + chk + '> ' +
+              '<span><strong>#' + (i + 1) + ' [' + q.QuestionType + ']</strong> ' + escapeHtml(String(q.QuestionText).replace(/<[^>]+>/g, '').slice(0, 95)) + '</span></label>';
+          }).join('');
+    });
+  }
+
+  function submitExamModal(examId) {
+    var classIds = Array.from(document.querySelectorAll('input[name="exClassChk"]:checked')).map(function (c) { return c.value; });
+    var manualIds = Array.from(document.querySelectorAll('input[name="exManualQChk"]:checked')).map(function (c) { return c.value; });
+    var payload = {
+      ExamID: examId || '',
+      ExamTitle: document.getElementById('mdlExTitle').value,
+      SubjectID: document.getElementById('mdlExSubj').value,
+      BankID: document.getElementById('mdlExBank').value,
+      Status: document.getElementById('mdlExStatus').value,
+      ClassIDs: classIds,
+      ExamDate: document.getElementById('mdlExDate').value,
+      StartTime: document.getElementById('mdlExStart').value,
+      EndTime: document.getElementById('mdlExEnd').value,
+      DurationMinutes: parseInt(document.getElementById('mdlExDur').value, 10) || 60,
+      SelectionMethod: document.getElementById('mdlExMethod').value,
+      QuestionCount: parseInt(document.getElementById('mdlExQCount').value, 10) || 20,
+      SelectedQuestionIDs: manualIds,
+      Token: document.getElementById('mdlExToken').value.trim().toUpperCase(),
+      MaxAttempts: parseInt(document.getElementById('mdlExMaxAtt').value, 10) || 1,
+      KKM: parseFloat(document.getElementById('mdlExKkm').value) || 75,
+      RandomizeQuestions: document.getElementById('mdlExRandQ').checked,
+      RandomizeOptions: document.getElementById('mdlExRandO').checked,
+      ShowScore: document.getElementById('mdlExShowScore').checked,
+      ShowDiscussion: document.getElementById('mdlExShowDisc').checked
+    };
+    callBackend('saveExam', [STATE.token, payload], 'Menyimpan jadwal ujian...').then(function (res) {
+      if (res && res.success) { clearClientCache(); closeModal(); showToast(res.message, 'success'); refreshTeacherData(true); }
+      else showToast((res && res.message) || 'Gagal.', 'error');
+    });
+  }
+
+  function confirmDeleteExam(examId) {
+    if (!confirm('Hapus jadwal ujian ini?')) return;
+    callBackend('deleteExam', [STATE.token, examId], 'Menghapus ujian...').then(function (res) {
+      if (res && res.success) { clearClientCache(); showToast(res.message, 'success'); refreshTeacherData(true); }
+    });
+  }
+
+  /* =========================================================
+   * LAPORAN HASIL & ANALISIS BUTIR SOAL
+   * ========================================================= */
+
+  function buildLetterheadHtml(subtitle) {
+    var s = STATE.settings || {};
+    var logo = s.SCHOOL_LOGO || (window.APP_FALLBACK_LOGO || '');
+    return '<div class="kop-surat">' +
+      '<img src="' + escapeHtml(logo) + '" style="width:62px;height:62px;object-fit:contain;" onerror="this.src=\'https://cdn-icons-png.flaticon.com/512/3135/3135755.png\'">' +
+      '<div>' +
+        '<div style="font-size:16px;font-weight:800;text-transform:uppercase;">' + escapeHtml(s.SCHOOL_NAME || 'CBT Pro') + '</div>' +
+        '<div style="font-size:12px;color:#475569;">' + escapeHtml(s.SCHOOL_ADDRESS || '') + '</div>' +
+        '<div style="font-size:12.5px;font-weight:700;margin-top:3px;">' + escapeHtml(subtitle) + '</div>' +
+      '</div></div>';
+  }
+
+  function loadExamResultsReport() {
+    var examId = document.getElementById('reportExamSelect').value;
+    if (!examId) { showToast('Pilih ujian terlebih dahulu.', 'warning'); return; }
+    callBackend('calculateExamItemAnalysis', [STATE.token, examId], 'Menghitung laporan hasil ujian...').then(function (res) {
+      if (!res || !res.success) { showToast((res && res.message) || 'Gagal.', 'error'); return; }
+      STATE.currentReportData = res;
+      var st = res.summaryStats;
+      document.getElementById('resultsReportContainer').classList.remove('hidden');
+      document.getElementById('resultsLetterhead').innerHTML = buildLetterheadHtml('LAPORAN HASIL UJIAN: ' + res.exam.ExamTitle + ' (' + res.exam.SubjectName + ')');
+      document.getElementById('resTotalParticipants').textContent = st.totalParticipants;
+      document.getElementById('resAvgGrade').textContent = st.averageGrade;
+      document.getElementById('resHighLow').textContent = st.highestGrade + ' / ' + st.lowestGrade;
+      document.getElementById('resPassRate').textContent = st.passPercentage + '%';
+      document.getElementById('resPassDetail').textContent = 'Tuntas: ' + st.passedCount + ' | Belum: ' + st.failedCount;
+
+      var tbody = document.getElementById('resultsTableBody');
+      tbody.innerHTML = res.participantResults.length === 0
+        ? '<tr><td colspan="11" class="text-center text-muted">Belum ada peserta yang mengumpulkan ujian ini.</td></tr>'
+        : res.participantResults.map(function (p) {
+            var stBadge = p.IsPassed ? '<span class="badge badge-success">TUNTAS</span>' : '<span class="badge badge-danger">BELUM TUNTAS</span>';
+            return '<tr>' +
+              '<td><strong>#' + p.Rank + '</strong></td>' +
+              '<td>' + escapeHtml(p.NIS) + '</td>' +
+              '<td><strong>' + escapeHtml(p.FullName) + '</strong></td>' +
+              '<td>' + escapeHtml(p.ClassName) + '</td>' +
+              '<td>' + p.CorrectCount + '</td>' +
+              '<td>' + p.WrongCount + '</td>' +
+              '<td>' + p.UnansweredCount + '</td>' +
+              '<td>' + p.TotalScoreObtained + ' / ' + p.TotalMaxScore + '</td>' +
+              '<td><strong>' + p.FinalGrade + '</strong></td>' +
+              '<td>' + stBadge + '</td>' +
+              '<td class="no-print"><button class="btn btn-outline btn-sm" onclick="openParticipantDetailModal(\'' + p.ParticipantID + '\')"><i class="fa-solid fa-eye"></i> Detail</button></td>' +
+              '</tr>';
+          }).join('');
+    });
+  }
+
+  function exportResultsToExcel() {
+    if (!STATE.currentReportData) { showToast('Tampilkan laporan terlebih dahulu.', 'warning'); return; }
+    var rows = STATE.currentReportData.participantResults.map(function (p) {
+      return {
+        Peringkat: p.Rank,
+        NIS: p.NIS,
+        Nama_Siswa: p.FullName,
+        Kelas: p.ClassName,
+        Benar: p.CorrectCount,
+        Salah: p.WrongCount,
+        Kosong: p.UnansweredCount,
+        Skor_Perolehan: p.TotalScoreObtained,
+        Nilai_Akhir: p.FinalGrade,
+        Status_Ketuntasan: p.IsPassed ? 'TUNTAS' : 'BELUM TUNTAS'
+      };
+    });
+    var ws = XLSX.utils.json_to_sheet(rows);
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Hasil_Ujian');
+    var safeTitle = String(STATE.currentReportData.exam.ExamTitle || 'Ujian').replace(/[^a-z0-9]/gi, '_');
+    XLSX.writeFile(wb, 'Laporan_Hasil_Ujian_' + safeTitle + '.xlsx');
+  }
+
+  function renderItemAnalysisResult(res) {
+    if (!res || !res.success) {
+      if (res && res.message) showToast(res.message, 'error');
+      return;
+    }
+    var detailCard = document.getElementById('analysisDetailCard');
+    if (!detailCard) return;
+    STATE.currentAnalysisData = res;
+    var subjCard = document.getElementById('analysisSubjectCard');
+    if (subjCard) subjCard.classList.add('hidden');
+    detailCard.classList.remove('hidden');
+
+    var st = res.summaryStats;
+    document.getElementById('analysisLetterhead').innerHTML = buildLetterheadHtml('ANALISIS BUTIR SOAL: ' + res.exam.ExamTitle + ' (' + res.exam.SubjectName + ')');
+    document.getElementById('anaRetained').textContent = st.retainedCount;
+    document.getElementById('anaRevised').textContent = st.revisedCount;
+    document.getElementById('anaDiscarded').textContent = st.discardedCount;
+    document.getElementById('anaGroupSize').textContent = st.upperLowerGroupSize + ' Siswa';
+
+    // Grafik CSS distribusi nilai & kesukaran
+    var totalP = Math.max(1, st.totalParticipants);
+    var distHtml = '<div class="card" style="margin:0;"><strong>Distribusi Nilai Peserta</strong>' +
+      Object.keys(st.gradeDistribution).map(function (k) {
+        var v = st.gradeDistribution[k];
+        var pct = Math.round((v / totalP) * 100);
+        return '<div class="flex-gap mt-1"><span style="width:65px;">' + k + '</span><div class="bar-track"><div class="bar-fill" style="width:' + pct + '%;"></div></div><span>' + v + ' (' + pct + '%)</span></div>';
+      }).join('') + '</div>';
+
+    var totalI = Math.max(1, res.items.length);
+    var diffHtml = '<div class="card" style="margin:0;"><strong>Sebaran Tingkat Kesukaran</strong>' +
+      ['Mudah', 'Sedang', 'Sukar'].map(function (k) {
+        var v = st.difficultyDistribution[k] || 0;
+        var pct = Math.round((v / totalI) * 100);
+        return '<div class="flex-gap mt-1"><span style="width:65px;">' + k + '</span><div class="bar-track"><div class="bar-fill" style="width:' + pct + '%;background:var(--secondary);"></div></div><span>' + v + ' (' + pct + '%)</span></div>';
+      }).join('') + '</div>';
+    document.getElementById('analysisChartArea').innerHTML = distHtml + diffHtml;
+
+    document.getElementById('analysisItemsBody').innerHTML = res.items.map(function (it) {
+      var optHtml = (it.OptionStats || []).map(function (os) {
+        var dead = os.isDeadDistractor ? ' <span class="badge badge-danger">Pengecoh Mati</span>' : '';
+        var keyTag = os.isKey ? ' <span class="badge badge-success">Kunci</span>' : '';
+        return '<div>' + os.label + ': ' + os.count + ' (' + os.pct + '%)' + keyTag + dead + '</div>';
+      }).join('') || '-';
+      var recCls = it.Recommendation === 'Dipertahankan' ? 'badge-success' : (it.Recommendation === 'Dibuang' ? 'badge-danger' : 'badge-warning');
+      return '<tr>' +
+        '<td>' + it.Number + '</td>' +
+        '<td><span class="badge badge-primary">' + escapeHtml(it.QuestionType) + '</span></td>' +
+        '<td>' + escapeHtml(String(it.QuestionText).replace(/<[^>]+>/g, '').slice(0, 80)) + '<br><span class="badge badge-success">Kunci: ' + escapeHtml(it.AnswerKey) + '</span></td>' +
+        '<td>' + it.CorrectCount + ' / ' + it.TotalParticipants + '</td>' +
+        '<td><strong>' + it.DifficultyIndex + '</strong><br><small>' + it.DifficultyLabel + '</small></td>' +
+        '<td><strong>' + it.DiscriminationIndex + '</strong></td>' +
+        '<td>' + optHtml + '</td>' +
+        '<td><span class="badge ' + recCls + '">' + it.Recommendation + '</span></td>' +
+        '<td><small>' + escapeHtml(it.Notes) + '</small></td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  function loadItemAnalysisByExam() {
+    var examId = document.getElementById('analysisExamSelect').value;
+    if (!examId) { showToast('Pilih ujian terlebih dahulu.', 'warning'); return; }
+    callBackend('calculateExamItemAnalysis', [STATE.token, examId], 'Menghitung analisis butir soal...').then(function (res) {
+      renderItemAnalysisResult(res);
+    });
+  }
+
+  function loadAnalysisBySubject() {
+    var subId = document.getElementById('analysisSubjectSelect').value;
+    callBackend('getAnalysisBySubject', [STATE.token, subId], 'Memuat rekap per mapel...').then(function (res) {
+      if (!res || !res.success) return;
+      document.getElementById('analysisDetailCard').classList.add('hidden');
+      document.getElementById('analysisSubjectCard').classList.remove('hidden');
+      var list = res.examsSummary || [];
+      document.getElementById('analysisSubjectBody').innerHTML = list.length === 0
+        ? '<tr><td colspan="7" class="text-center text-muted">Tidak ada ujian untuk mapel ini.</td></tr>'
+        : list.map(function (ex) {
+            return '<tr>' +
+              '<td><strong>' + escapeHtml(ex.ExamTitle) + '</strong></td>' +
+              '<td>' + escapeHtml(ex.SubjectName) + '</td>' +
+              '<td>' + escapeHtml(ex.ExamDate) + '</td>' +
+              '<td>' + ex.ParticipantCount + '</td>' +
+              '<td>' + ex.AverageGrade + '</td>' +
+              '<td>' + ex.PassPercentage + '%</td>' +
+              '<td><button class="btn btn-primary btn-sm" onclick="document.getElementById(\'analysisExamSelect\').value=\'' + ex.ExamID + '\';loadItemAnalysisByExam();">Buka Detail Butir</button></td>' +
+              '</tr>';
+          }).join('');
+    });
+  }
+
+  function exportAnalysisToExcel() {
+    if (!STATE.currentAnalysisData) { showToast('Tampilkan analisis butir terlebih dahulu.', 'warning'); return; }
+    var rows = STATE.currentAnalysisData.items.map(function (it) {
+      return {
+        No: it.Number,
+        Jenis: it.QuestionType,
+        Soal: String(it.QuestionText).replace(/<[^>]+>/g, ''),
+        Kunci: it.AnswerKey,
+        Benar_Penuh: it.CorrectCount + '/' + it.TotalParticipants,
+        Indeks_Kesukaran_P: it.DifficultyIndex,
+        Kategori_Kesukaran: it.DifficultyLabel,
+        Daya_Pembeda_D: it.DiscriminationIndex,
+        Rekomendasi: it.Recommendation,
+        Catatan: it.Notes
+      };
+    });
+    var ws = XLSX.utils.json_to_sheet(rows);
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Analisis_Butir');
+    var safeTitle = String(STATE.currentAnalysisData.exam.ExamTitle || 'Ujian').replace(/[^a-z0-9]/gi, '_');
+    XLSX.writeFile(wb, 'Analisis_Butir_Soal_' + safeTitle + '.xlsx');
+  }
+
+  function openParticipantDetailModal(participantId) {
+    callBackend('getParticipantResultDetail', [STATE.token, participantId], 'Memuat rincian jawaban...').then(function (res) {
+      if (!res || !res.success) { showToast((res && res.message) || 'Gagal.', 'error'); return; }
+      var html = '<div class="mb-3"><strong>' + escapeHtml(res.summary.FullName) + ' (' + escapeHtml(res.summary.NIS) + ')</strong> • Nilai: <span class="badge badge-primary">' + res.summary.FinalGrade + '</span></div>' +
+        res.details.map(function (d) {
+          var ok = d.ScoreObtained >= d.MaxScore - 0.001;
+          return '<div class="card" style="padding:12px; margin-bottom:10px; border-left:4px solid ' + (ok ? 'var(--success)' : 'var(--danger)') + ';">' +
+            '<div class="flex-between"><strong>Soal #' + d.Number + ' [' + d.QuestionType + ']</strong><span class="badge ' + (ok ? 'badge-success' : 'badge-danger') + '">Skor: ' + d.ScoreObtained + ' / ' + d.MaxScore + '</span></div>' +
+            '<div class="mt-1">' + formatRichText(d.QuestionText) + '</div>' +
+            '<div class="mt-1"><small>Jawaban Anda: <strong>' + escapeHtml(d.StudentAnswer) + '</strong> | Kunci: <strong>' + escapeHtml(d.AnswerKey) + '</strong></small></div>' +
+            '<div class="mt-1 text-muted"><small>Pembahasan: ' + formatRichText(d.Discussion) + '</small></div>' +
+          '</div>';
+        }).join('');
+      openModal('Rincian Jawaban & Pembahasan: ' + res.exam.ExamTitle, html, '<button class="btn btn-primary" onclick="closeModal()">Tutup</button>', true);
+      triggerMathJax(document.getElementById('universalModalBody'));
+    });
+  }
+
+  /* =========================================================
+   * MONITORING, LOG PELANGGARAN & CETAK KARTU / DAFTAR HADIR
+   * ========================================================= */
+
+  var _monitoringRowsCache = [];
+
+  function renderMonitoringRows(rows) {
+    var tbody = document.getElementById('monitoringTableBody');
+    if (!tbody) return;
+    _monitoringRowsCache = rows || [];
+    tbody.innerHTML = _monitoringRowsCache.length === 0
+      ? '<tr><td colspan="7" class="text-center text-muted">Belum ada data monitoring peserta.</td></tr>'
+      : _monitoringRowsCache.map(function (m, idx) {
+          var stLogin = m.IsLoggedIn ? '<span class="badge badge-danger">Aktif / Terkunci</span>' : '<span class="badge badge-muted">Offline</span>';
+          var stExam = m.Status === 'SUBMITTED' ? '<span class="badge badge-success">SUBMITTED</span>' : (m.Status === 'IN_PROGRESS' ? '<span class="badge badge-warning">MENGERJAKAN</span>' : '<span class="badge badge-muted">BELUM MULAI</span>');
+          var cheatBadge = m.CheatCount > 0
+            ? '<button class="badge badge-danger" style="border:none;cursor:pointer;" onclick="openCheatLogDetailModal(' + idx + ')"><i class="fa-solid fa-triangle-exclamation"></i> ' + m.CheatCount + 'x (' + escapeHtml(m.LastCheatTime) + ')</button>'
+            : '<span class="badge badge-success">0x Aman</span>';
+          return '<tr>' +
+            '<td><strong>' + escapeHtml(m.StudentName) + '</strong><br><small class="text-muted">NIS: ' + escapeHtml(m.NIS) + '</small></td>' +
+            '<td>' + escapeHtml(m.ClassName) + '</td>' +
+            '<td>' + escapeHtml(m.ExamTitle) + '</td>' +
+            '<td>' + stExam + '</td>' +
+            '<td>' + stLogin + '</td>' +
+            '<td>' + cheatBadge + '</td>' +
+            '<td><button class="btn btn-warning btn-sm" onclick="handleResetStudentLogin(\'' + m.StudentID + '\')"><i class="fa-solid fa-unlock"></i> Reset Login</button></td>' +
+            '</tr>';
+        }).join('');
+  }
+
+  function loadMonitoringTable() {
+    var tbody = document.getElementById('monitoringTableBody');
+    if (!tbody) return;
+    var sel = document.getElementById('monitoringExamSelect');
+    var examId = sel ? sel.value : '';
+    callBackend('getExamMonitoringData', [STATE.token, examId], 'Memuat data monitoring...').then(function (res) {
+      if (!res || !res.success) return;
+      renderMonitoringRows(res.monitoring || []);
+    });
+  }
+
+  function openCheatLogDetailModal(idx) {
+    var m = _monitoringRowsCache[idx];
+    if (!m) return;
+    var rows = (m.CheatDetails || []).map(function (l, i) {
+      return '<tr><td>' + (i + 1) + '</td><td>' + escapeHtml(l.ViolationType) + '</td><td>' + escapeHtml(l.Timestamp) + '</td></tr>';
+    }).join('');
+    openModal(
+      'Log Pelanggaran Pindah Tab: ' + m.StudentName,
+      '<table class="data-table"><thead><tr><th>#</th><th>Jenis Pelanggaran</th><th>Waktu</th></tr></thead><tbody>' + rows + '</tbody></table>',
+      '<button class="btn btn-primary" onclick="closeModal()">Tutup</button>'
+    );
+  }
+
+  function generatePrintableCards() {
+    var clsId = document.getElementById('printCardClassSelect').value;
+    var list = STATE.master.students.filter(function (s) { return !clsId || s.ClassID === clsId; });
+    var s = STATE.settings || {};
+    var logo = s.SCHOOL_LOGO || (window.APP_FALLBACK_LOGO || '');
+
+    if (list.length === 0) {
+      document.getElementById('printArea').innerHTML = '<p class="text-center text-muted">Tidak ada siswa pada kelas terpilih.</p>';
+      return;
+    }
+
+    var cardsHtml = list.map(function (stu) {
+      return '<div class="exam-card-item">' +
+        '<div style="display:flex;align-items:center;gap:10px;border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:10px;">' +
+          '<img src="' + escapeHtml(logo) + '" style="width:42px;height:42px;object-fit:contain;">' +
+          '<div><div style="font-weight:800;font-size:13px;">KARTU PESERTA UJIAN CBT</div>' +
+          '<div style="font-size:11px;">' + escapeHtml(s.SCHOOL_NAME || '') + ' • TP ' + escapeHtml(s.ACADEMIC_YEAR || '') + '</div></div>' +
+        '</div>' +
+        '<table style="width:100%;font-size:12px;line-height:1.6;">' +
+          '<tr><td style="width:110px;">Nama Peserta</td><td>: <strong>' + escapeHtml(stu.FullName) + '</strong></td></tr>' +
+          '<tr><td>NIS / NISN</td><td>: ' + escapeHtml(stu.NIS) + ' / ' + escapeHtml(stu.NISN || '-') + '</td></tr>' +
+          '<tr><td>Kelas</td><td>: ' + escapeHtml(stu.ClassName) + '</td></tr>' +
+          '<tr><td>Username</td><td>: <strong>' + escapeHtml(stu.Username) + '</strong></td></tr>' +
+          '<tr><td>Password</td><td>: <em>(Sesuai NIS / Akun Siswa)</em></td></tr>' +
+        '</table>' +
+        '<div style="text-align:right;margin-top:12px;font-size:11px;">' +
+          '<div>Kepala Sekolah,</div><div style="height:32px;"></div>' +
+          '<div><strong>' + escapeHtml(s.PRINCIPAL_NAME || '') + '</strong></div>' +
+          '<div>NIP. ' + escapeHtml(s.PRINCIPAL_NIP || '-') + '</div>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+
+    document.getElementById('printArea').innerHTML = '<div class="print-card-grid">' + cardsHtml + '</div>';
+  }
+
+  function generatePrintableAttendance() {
+    var examId = document.getElementById('printAttendExamSelect').value;
+    var clsId = document.getElementById('printAttendClassSelect').value;
+    var exam = STATE.master.exams.find(function (x) { return x.ExamID === examId; });
+    if (!exam) { showToast('Pilih jadwal ujian terlebih dahulu.', 'warning'); return; }
+
+    var students = STATE.master.students.filter(function (stu) {
+      if (clsId) return stu.ClassID === clsId;
+      return (exam.ClassIDs || []).indexOf(stu.ClassID) !== -1;
+    });
+    var s = STATE.settings || {};
+    var rows = students.map(function (stu, idx) {
+      var sigLeft = (idx % 2 === 0) ? ((idx + 1) + '. ......................') : '';
+      var sigRight = (idx % 2 === 1) ? ((idx + 1) + '. ......................') : '';
+      return '<tr><td>' + (idx + 1) + '</td><td>' + escapeHtml(stu.NIS) + '</td><td>' + escapeHtml(stu.FullName) + '</td><td>' + escapeHtml(stu.ClassName) + '</td><td>' + sigLeft + '</td><td>' + sigRight + '</td></tr>';
+    }).join('');
+
+    document.getElementById('printArea').innerHTML =
+      buildLetterheadHtml('DAFTAR HADIR PESERTA UJIAN') +
+      '<div style="font-size:12.5px;margin-bottom:12px;">' +
+        '<strong>Ujian:</strong> ' + escapeHtml(exam.ExamTitle) + ' &nbsp;|&nbsp; ' +
+        '<strong>Mapel:</strong> ' + escapeHtml(exam.SubjectName) + ' &nbsp;|&nbsp; ' +
+        '<strong>Tanggal:</strong> ' + escapeHtml(exam.ExamDate) + ' (' + escapeHtml(exam.StartTime) + ' - ' + escapeHtml(exam.EndTime) + ' ' + escapeHtml(s.TIMEZONE || 'WITA') + ')' +
+      '</div>' +
+      '<table class="data-table" border="1">' +
+        '<thead><tr><th>No</th><th>NIS</th><th>Nama Lengkap Siswa</th><th>Kelas</th><th colspan="2" class="text-center">Tanda Tangan</th></tr></thead>' +
+        '<tbody>' + (rows || '<tr><td colspan="6" class="text-center">Tidak ada peserta.</td></tr>') + '</tbody>' +
+      '</table>' +
+      '<div style="display:flex;justify-content:space-between;margin-top:28px;font-size:12px;">' +
+        '<div><div>Pengawas Ruang,</div><div style="height:50px;"></div><div>(........................................)</div></div>' +
+        '<div><div>Kepala Sekolah,</div><div style="height:50px;"></div><div><strong>' + escapeHtml(s.PRINCIPAL_NAME || '') + '</strong><br>NIP. ' + escapeHtml(s.PRINCIPAL_NIP || '-') + '</div></div>' +
+      '</div>';
+  }
+
+  function printTeacherTab() {
+    window.print();
+  }
+
+  /* =========================================================
+   * STUDENT LOBBY & EXAM RUNNER
+   * ========================================================= */
+
+  function renderStudentDashboardData(res) {
+    if (!res || !res.success) return;
+    STATE.settings = res.settings || {};
+    applyBranding(STATE.settings);
+    var stu = res.student || {};
+    document.getElementById('stuTopbarIdentity').textContent = stu.FullName + ' (' + stu.ClassName + ')';
+    document.getElementById('stuWelcomeHeading').textContent = 'Selamat Datang, ' + stu.FullName + '!';
+    document.getElementById('stuWelcomeMeta').textContent = 'NIS: ' + stu.NIS + ' • Kelas: ' + stu.ClassName;
+
+    var grid = document.getElementById('studentAvailableExamsGrid');
+    var exams = res.availableExams || [];
+    grid.innerHTML = exams.length === 0
+      ? '<p class="text-muted">Belum ada jadwal ujian untuk kelas Anda saat ini.</p>'
+      : exams.map(function (ex) {
+          var btnHtml = '';
+          if (ex.HasActiveAttempt) {
+            btnHtml = '<button class="btn btn-warning" style="width:100%;" onclick="promptStartExam(\'' + ex.ExamID + '\', false, true)"><i class="fa-solid fa-play"></i> Lanjutkan Ujian yang Sedang Berjalan</button>';
+          } else if (ex.IsScheduleOpen && ex.AttemptsUsed < ex.MaxAttempts) {
+            btnHtml = '<button class="btn btn-primary" style="width:100%;" onclick="promptStartExam(\'' + ex.ExamID + '\', ' + ex.HasToken + ', false)"><i class="fa-solid fa-pen-to-square"></i> Mulai Kerjakan Ujian</button>';
+          } else {
+            btnHtml = '<button class="btn btn-outline" style="width:100%;" disabled><i class="fa-solid fa-lock"></i> ' + escapeHtml(ex.AttemptsUsed >= ex.MaxAttempts ? 'Batas Percobaan Habis' : ex.ScheduleMessage) + '</button>';
+          }
+          return '<div class="exam-card">' +
+            '<div>' +
+              '<div class="flex-between mb-2"><span class="badge badge-primary">' + escapeHtml(ex.SubjectName) + '</span>' + renderExamStatusBadge(ex.Status) + '</div>' +
+              '<h4 style="margin:0 0 8px;">' + escapeHtml(ex.ExamTitle) + '</h4>' +
+              '<div style="font-size:12.5px;color:var(--text-muted);line-height:1.7;">' +
+                '<div><i class="fa-regular fa-calendar"></i> ' + escapeHtml(ex.ExamDate) + ' • ' + escapeHtml(ex.StartTime) + ' - ' + escapeHtml(ex.EndTime) + ' ' + escapeHtml(ex.Timezone) + '</div>' +
+                '<div><i class="fa-regular fa-clock"></i> Durasi: <strong>' + ex.DurationMinutes + ' Menit</strong> • ' + ex.QuestionCount + ' Soal</div>' +
+                '<div><i class="fa-solid fa-repeat"></i> Percobaan: ' + ex.AttemptsUsed + ' / ' + ex.MaxAttempts + '</div>' +
+              '</div>' +
+              '<div class="mt-2" style="font-size:12px;color:#334155;">' + escapeHtml(ex.ScheduleMessage) + '</div>' +
+            '</div>' +
+            '<div class="mt-3">' + btnHtml + '</div>' +
+          '</div>';
+        }).join('');
+
+    var histBody = document.getElementById('studentHistoryBody');
+    var hist = res.history || [];
+    histBody.innerHTML = hist.length === 0
+      ? '<tr><td colspan="7" class="text-center text-muted">Belum ada riwayat ujian yang dikumpulkan.</td></tr>'
+      : hist.map(function (h) {
+          var bs = h.ShowScore ? (h.CorrectCount + ' / ' + h.WrongCount) : '<em>Disembunyikan</em>';
+          var grade = h.ShowScore ? ('<strong>' + h.FinalGrade + '</strong>') : '<em>-</em>';
+          var status = h.ShowScore ? (h.IsPassed ? '<span class="badge badge-success">TUNTAS</span>' : '<span class="badge badge-danger">BELUM TUNTAS</span>') : '<span class="badge badge-muted">Tersimpan</span>';
+          var disc = (h.ShowScore && h.ShowDiscussion)
+            ? '<button class="btn btn-outline btn-sm" onclick="openParticipantDetailModal(\'' + h.ParticipantID + '\')"><i class="fa-solid fa-eye"></i> Lihat Pembahasan</button>'
+            : '-';
+          return '<tr>' +
+            '<td><strong>' + escapeHtml(h.ExamTitle) + '</strong></td>' +
+            '<td>' + escapeHtml(h.SubjectName) + '</td>' +
+            '<td>' + escapeHtml(h.SubmitTimeFormatted) + '</td>' +
+            '<td>' + bs + '</td>' +
+            '<td>' + grade + '</td>' +
+            '<td>' + status + '</td>' +
+            '<td>' + disc + '</td>' +
+            '</tr>';
+        }).join('');
+  }
+
+  function loadStudentDashboard(forceFresh) {
+    if (!document.getElementById('studentAvailableExamsGrid')) return;
+    var cached = !forceFresh ? getClientCache('student_dash', CLIENT_SWR_TTL_MS) : null;
+    if (cached && cached.success) {
+      renderStudentDashboardData(cached);
+    }
+    var loadingMsg = cached ? null : 'Memuat ruang ujian siswa...';
+    callBackend('getStudentDashboardBundle', [STATE.token], loadingMsg).then(function (res) {
+      if (!res || !res.success) {
+        var msg = (res && res.message) || 'Sesi login siswa tidak valid.';
+        localStorage.removeItem('CBT_PRO_SESSION_TOKEN');
+        clearClientCache();
+        STATE.token = '';
+        showAuthGuard('login', msg);
+        return;
+      }
+      setClientCache('student_dash', res);
+      renderStudentDashboardData(res);
+    }).catch(function (err) {
+      var msg = (err && err.message) ? err.message : 'Sesi login siswa tidak valid atau telah berakhir.';
+      localStorage.removeItem('CBT_PRO_SESSION_TOKEN');
+      clearClientCache();
+      STATE.token = '';
+      showAuthGuard('login', msg);
+    });
+  }
+
+  function promptStartExam(examId, hasToken, isResume) {
+    if (isResume) {
+      executeStartOrResumeExam(examId, '');
+      return;
+    }
+    var tokenHtml = hasToken
+      ? '<div class="form-group mt-3"><label class="form-label">Masukkan Token Ujian *</label><input id="mdlStudentExamToken" class="form-control text-center font-bold" style="text-transform:uppercase;letter-spacing:4px;font-size:18px;" placeholder="TOKEN"></div>'
+      : '';
+    var body =
+      '<div style="font-size:13.5px; line-height:1.6;">' +
+        '<ul>' +
+          '<li>Timer berjalan otomatis di server dan jawaban tersimpan langsung setiap kali memilih.</li>' +
+          '<li>Dilarang berpindah tab, meminimalkan browser, atau membuka aplikasi lain (tercatat otomatis di monitoring pengawas).</li>' +
+          '<li>Jika koneksi terputus, login kembali dan pilih <em>Lanjutkan Ujian</em>.</li>' +
+        '</ul>' + tokenHtml +
+      '</div>';
+    openModal('Konfirmasi Mulai Ujian', body,
+      '<button class="btn btn-outline" onclick="closeModal()">Batal</button>' +
+      '<button class="btn btn-primary" onclick="confirmTokenAndStart(\'' + examId + '\', ' + hasToken + ')">Mulai Sekarang</button>');
+  }
+
+  function confirmTokenAndStart(examId, hasToken) {
+    var tkn = hasToken ? (document.getElementById('mdlStudentExamToken').value || '').trim().toUpperCase() : '';
+    if (hasToken && !tkn) { showToast('Token ujian wajib diisi.', 'warning'); return; }
+    closeModal();
+    executeStartOrResumeExam(examId, tkn);
+  }
+
+  function executeStartOrResumeExam(examId, examToken) {
+    callBackend('startOrResumeExam', [STATE.token, examId, examToken], 'Menyiapkan lembar soal...').then(function (res) {
+      if (!res || !res.success) {
+        showToast((res && res.message) || 'Tidak dapat memulai ujian.', 'error');
+        if (res && res.autoSubmitted) loadStudentDashboard();
+        return;
+      }
+      try { sessionStorage.setItem('CBT_PRO_ACTIVE_EXAM', examId); } catch (e) {}
+      if (document.getElementById('examRunnerView') && window.CURRENT_PAGE === 'runner-ujian') {
+        mountExamRunnerData(res);
+      } else {
+        navigateTo('runner-ujian', { examId: examId }, 'Masuk ke Lembar Soal');
+      }
+    });
+  }
+
+  function initExamRunnerPage(examId) {
+    if (!examId) {
+      showToast('Jadwal ujian tidak ditemukan. Kembali ke Ruang Siswa.', 'warning');
+      navigateTo('ruang-siswa', null, 'Kembali ke Ruang Siswa');
+      return;
+    }
+    callBackend('startOrResumeExam', [STATE.token, examId, ''], 'Memuat lembar soal ujian...').then(function (res) {
+      if (!res || !res.success) {
+        showToast((res && res.message) || 'Tidak dapat memuat ujian.', 'error');
+        navigateTo('ruang-siswa', null, 'Kembali ke Ruang Siswa');
+        return;
+      }
+      mountExamRunnerData(res);
+    }).catch(function (err) {
+      var msg = (err && err.message) ? err.message : 'Sesi ujian tidak valid.';
+      showToast(msg, 'error');
+      showAuthGuard('login', msg);
+    });
+  }
+
+  function mountExamRunnerData(res) {
+    STATE.examRunner = {
+      participantId: res.participantId,
+      exam: res.exam,
+      student: res.student,
+      questions: res.questions || [],
+      answers: res.savedAnswers || {},
+      currentIndex: 0,
+      remainingSeconds: res.remainingSeconds || 0,
+      timerInterval: null
+    };
+
+    var titleEl = document.getElementById('runnerExamTitle');
+    var metaEl = document.getElementById('runnerExamMeta');
+    var wmEl = document.getElementById('runnerWatermark');
+    if (titleEl) titleEl.textContent = res.exam.ExamTitle;
+    if (metaEl) metaEl.textContent = res.exam.SubjectName + ' • ' + res.student.FullName + ' (' + res.student.NIS + ' - ' + res.student.ClassName + ')';
+    if (wmEl) wmEl.textContent = res.student.FullName + ' • ' + res.student.NIS + ' • ' + res.exam.SubjectName + ' • ANTICURANG';
+
+    _cheatCount = 0;
+    var badge = document.getElementById('cheatWarningBadge');
+    if (badge) badge.classList.add('hidden');
+    startCheatListener();
+    startExamTimer();
+    renderQuestionNavigator();
+    renderCurrentQuestion();
+  }
+
+  function startExamTimer() {
+    if (STATE.examRunner.timerInterval) clearInterval(STATE.examRunner.timerInterval);
+    updateTimerDisplay();
+    STATE.examRunner.timerInterval = setInterval(function () {
+      STATE.examRunner.remainingSeconds--;
+      if (STATE.examRunner.remainingSeconds <= 0) {
+        STATE.examRunner.remainingSeconds = 0;
+        updateTimerDisplay();
+        clearInterval(STATE.examRunner.timerInterval);
+        handleAutoTimeoutSubmit();
+        return;
+      }
+      updateTimerDisplay();
+    }, 1000);
+  }
+
+  function updateTimerDisplay() {
+    var sec = Math.max(0, STATE.examRunner.remainingSeconds);
+    var h = String(Math.floor(sec / 3600)).padStart(2, '0');
+    var m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+    var s = String(sec % 60).padStart(2, '0');
+    document.getElementById('runnerTimerText').textContent = h + ':' + m + ':' + s;
+  }
+
+  function renderQuestionNavigator() {
+    var qs = STATE.examRunner.questions;
+    var ans = STATE.examRunner.answers;
+    var cur = STATE.examRunner.currentIndex;
+
+    document.getElementById('runnerNumberGrid').innerHTML = qs.map(function (q, i) {
+      var rec = ans[q.QuestionID];
+      var hasAns = rec && isAnswerFilled(rec.answer);
+      var cls = 'q-num-btn';
+      if (rec && rec.isDoubt) cls += ' doubt';
+      else if (hasAns) cls += ' answered';
+      if (i === cur) cls += ' current';
+      return '<button type="button" class="' + cls + '" onclick="jumpToQuestion(' + i + ')">' + (i + 1) + '</button>';
+    }).join('');
+  }
+
+  function isAnswerFilled(val) {
+    if (val === null || val === undefined || val === '') return false;
+    if (Array.isArray(val)) return val.length > 0;
+    if (typeof val === 'object') return Object.keys(val).some(function (k) { return Boolean(val[k]); });
+    return true;
+  }
+
+  function jumpToQuestion(idx) {
+    STATE.examRunner.currentIndex = idx;
+    renderQuestionNavigator();
+    renderCurrentQuestion();
+  }
+
+  function navigateQuestion(delta) {
+    var next = STATE.examRunner.currentIndex + delta;
+    if (next >= 0 && next < STATE.examRunner.questions.length) {
+      jumpToQuestion(next);
+    }
+  }
+
+  function renderCurrentQuestion() {
+    var idx = STATE.examRunner.currentIndex;
+    var qs = STATE.examRunner.questions;
+    var q = qs[idx];
+    if (!q) return;
+
+    document.getElementById('runnerQuestionCounter').textContent = 'SOAL NO. ' + (idx + 1) + ' DARI ' + qs.length;
+    document.getElementById('runnerQuestionTypeBadge').textContent = q.QuestionType;
+    document.getElementById('btnPrevQuestion').disabled = (idx === 0);
+    document.getElementById('btnNextQuestion').disabled = (idx === qs.length - 1);
+
+    var rec = STATE.examRunner.answers[q.QuestionID] || { answer: null, isDoubt: false };
+    document.getElementById('runnerDoubtCheckbox').checked = Boolean(rec.isDoubt);
+
+    var qTextEl = document.getElementById('runnerQuestionText');
+    qTextEl.innerHTML = formatRichText(q.QuestionText);
+    document.getElementById('runnerQuestionImageBox').innerHTML = q.QuestionImageURL
+      ? '<img src="' + escapeHtml(q.QuestionImageURL) + '" class="question-img-main" alt="Gambar Soal">'
+      : '';
+
+    var area = document.getElementById('runnerAnswerOptionsArea');
+    if (q.QuestionType === 'PG') {
+      area.innerHTML = (q.Options || []).map(function (o) {
+        var selected = rec.answer === o.OptionLabel;
+        var img = o.OptionImageURL ? '<img src="' + escapeHtml(o.OptionImageURL) + '" class="option-img-preview">' : '';
+        return '<div class="option-choice-card ' + (selected ? 'selected' : '') + '" onclick="selectPgOption(\'' + o.OptionLabel + '\')">' +
+          '<input type="radio" name="runnerPgOpt" ' + (selected ? 'checked' : '') + ' style="margin-top:3px;">' +
+          '<div><strong>' + escapeHtml(o.OptionLabel) + '.</strong> ' + formatRichText(o.OptionText) + img + '</div></div>';
+      }).join('');
+    } else if (q.QuestionType === 'PGK') {
+      var arr = Array.isArray(rec.answer) ? rec.answer : [];
+      area.innerHTML = (q.Options || []).map(function (o) {
+        var selected = arr.indexOf(o.OptionLabel) !== -1;
+        var img = o.OptionImageURL ? '<img src="' + escapeHtml(o.OptionImageURL) + '" class="option-img-preview">' : '';
+        return '<div class="option-choice-card ' + (selected ? 'selected' : '') + '" onclick="togglePgkOption(\'' + o.OptionLabel + '\')">' +
+          '<input type="checkbox" ' + (selected ? 'checked' : '') + ' style="margin-top:3px;">' +
+          '<div><strong>' + escapeHtml(o.OptionLabel) + '.</strong> ' + formatRichText(o.OptionText) + img + '</div></div>';
+      }).join('');
+    } else if (q.QuestionType === 'MENJODOHKAN') {
+      var mapObj = (rec.answer && typeof rec.answer === 'object') ? rec.answer : {};
+      var choiceOpts = '<option value="">-- Pilih Pasangan --</option>' + (q.MatchingChoices || []).map(function (ch) {
+        return '<option value="' + escapeHtml(ch) + '">' + escapeHtml(ch) + '</option>';
+      }).join('');
+      area.innerHTML = '<table class="data-table"><thead><tr><th>Pernyataan</th><th>Pasangan Jawaban</th></tr></thead><tbody>' +
+        (q.Options || []).map(function (o) {
+          var curVal = mapObj[o.OptionLabel] || '';
+          var optsHtml = choiceOpts.replace('value="' + escapeHtml(curVal) + '"', 'value="' + escapeHtml(curVal) + '" selected');
+          return '<tr><td><strong>' + escapeHtml(o.OptionLabel) + '.</strong> ' + formatRichText(o.OptionText) + '</td>' +
+            '<td><select class="form-control" onchange="updateMatchingAnswer(\'' + o.OptionLabel + '\', this.value)">' + optsHtml + '</select></td></tr>';
+        }).join('') + '</tbody></table>';
+    } else if (q.QuestionType === 'BENAR_SALAH') {
+      var bsObj = (rec.answer && typeof rec.answer === 'object') ? rec.answer : {};
+      area.innerHTML = '<table class="data-table"><thead><tr><th>Pernyataan</th><th>Benar</th><th>Salah</th></tr></thead><tbody>' +
+        (q.Options || []).map(function (o) {
+          var curVal = bsObj[o.OptionLabel] || '';
+          return '<tr><td><strong>' + escapeHtml(o.OptionLabel) + '.</strong> ' + formatRichText(o.OptionText) + '</td>' +
+            '<td><input type="radio" name="bs_' + o.OptionLabel + '" ' + (curVal === 'BENAR' ? 'checked' : '') + ' onchange="selectTrueFalseAnswer(\'' + o.OptionLabel + '\', \'BENAR\')"></td>' +
+            '<td><input type="radio" name="bs_' + o.OptionLabel + '" ' + (curVal === 'SALAH' ? 'checked' : '') + ' onchange="selectTrueFalseAnswer(\'' + o.OptionLabel + '\', \'SALAH\')"></td></tr>';
+        }).join('') + '</tbody></table>';
+    }
+
+    triggerMathJax(document.querySelector('.question-stage'));
+  }
+
+  function selectPgOption(label) {
+    var q = STATE.examRunner.questions[STATE.examRunner.currentIndex];
+    var cur = STATE.examRunner.answers[q.QuestionID] || { isDoubt: false };
+    cur.answer = label;
+    STATE.examRunner.answers[q.QuestionID] = cur;
+    renderCurrentQuestion();
+    renderQuestionNavigator();
+    saveCurrentAnswerToServer(q.QuestionID);
+  }
+
+  function togglePgkOption(label) {
+    var q = STATE.examRunner.questions[STATE.examRunner.currentIndex];
+    var cur = STATE.examRunner.answers[q.QuestionID] || { answer: [], isDoubt: false };
+    var arr = Array.isArray(cur.answer) ? cur.answer.slice() : [];
+    var idx = arr.indexOf(label);
+    if (idx === -1) arr.push(label);
+    else arr.splice(idx, 1);
+    cur.answer = arr;
+    STATE.examRunner.answers[q.QuestionID] = cur;
+    renderCurrentQuestion();
+    renderQuestionNavigator();
+    saveCurrentAnswerToServer(q.QuestionID);
+  }
+
+  function updateMatchingAnswer(label, val) {
+    var q = STATE.examRunner.questions[STATE.examRunner.currentIndex];
+    var cur = STATE.examRunner.answers[q.QuestionID] || { answer: {}, isDoubt: false };
+    if (typeof cur.answer !== 'object' || Array.isArray(cur.answer) || !cur.answer) cur.answer = {};
+    cur.answer[label] = val;
+    STATE.examRunner.answers[q.QuestionID] = cur;
+    renderQuestionNavigator();
+    saveCurrentAnswerToServer(q.QuestionID);
+  }
+
+  function selectTrueFalseAnswer(label, val) {
+    var q = STATE.examRunner.questions[STATE.examRunner.currentIndex];
+    var cur = STATE.examRunner.answers[q.QuestionID] || { answer: {}, isDoubt: false };
+    if (typeof cur.answer !== 'object' || Array.isArray(cur.answer) || !cur.answer) cur.answer = {};
+    cur.answer[label] = val;
+    STATE.examRunner.answers[q.QuestionID] = cur;
+    renderQuestionNavigator();
+    saveCurrentAnswerToServer(q.QuestionID);
+  }
+
+  function toggleCurrentDoubt() {
+    var q = STATE.examRunner.questions[STATE.examRunner.currentIndex];
+    var cur = STATE.examRunner.answers[q.QuestionID] || { answer: '', isDoubt: false };
+    cur.isDoubt = document.getElementById('runnerDoubtCheckbox').checked;
+    STATE.examRunner.answers[q.QuestionID] = cur;
+    renderQuestionNavigator();
+    saveCurrentAnswerToServer(q.QuestionID);
+  }
+
+  function saveCurrentAnswerToServer(questionId) {
+    var ind = document.getElementById('autoSaveIndicator');
+    ind.className = 'badge badge-warning';
+    ind.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan jawaban...';
+    var rec = STATE.examRunner.answers[questionId] || { answer: '', isDoubt: false };
+    callBackend('saveStudentAnswer', [STATE.token, {
+      participantId: STATE.examRunner.participantId,
+      questionId: questionId,
+      answer: rec.answer,
+      isDoubt: rec.isDoubt
+    }], null).then(function (res) {
+      if (res && res.code === 'TIME_EXPIRED') {
+        handleAutoTimeoutSubmit();
+        return;
+      }
+      if (res && res.success) {
+        if (typeof res.remainingSeconds === 'number') STATE.examRunner.remainingSeconds = res.remainingSeconds;
+        ind.className = 'badge badge-success';
+        ind.innerHTML = '<i class="fa-solid fa-cloud-check"></i> Jawaban Tersimpan Otomatis';
+      } else {
+        ind.className = 'badge badge-danger';
+        ind.textContent = 'Gagal menyimpan - coba pilih ulang';
+      }
+    }).catch(function () {
+      ind.className = 'badge badge-danger';
+      ind.textContent = 'Koneksi terganggu - ulangi klik';
+    });
+  }
+
+  function confirmFinishExam() {
+    var qs = STATE.examRunner.questions;
+    var answered = 0, doubt = 0, empty = 0;
+    qs.forEach(function (q) {
+      var rec = STATE.examRunner.answers[q.QuestionID];
+      if (rec && rec.isDoubt) doubt++;
+      if (rec && isAnswerFilled(rec.answer)) answered++;
+      else empty++;
+    });
+
+    var body =
+      '<div class="stats-grid" style="margin-bottom:10px;">' +
+        '<div class="stat-card"><div><div class="stat-value">' + qs.length + '</div><div class="stat-label">Total Soal</div></div></div>' +
+        '<div class="stat-card"><div><div class="stat-value" style="color:var(--success);">' + answered + '</div><div class="stat-label">Sudah Dijawab</div></div></div>' +
+        '<div class="stat-card"><div><div class="stat-value" style="color:var(--danger);">' + empty + '</div><div class="stat-label">Belum Dijawab</div></div></div>' +
+        '<div class="stat-card"><div><div class="stat-value" style="color:var(--warning);">' + doubt + '</div><div class="stat-label">Ragu-Ragu</div></div></div>' +
+      '</div>' +
+      '<p>Apakah Anda yakin ingin mengakhiri dan mengumpulkan ujian ini? Jawaban tidak dapat diubah setelah dikumpulkan.</p>';
+    openModal('Konfirmasi Pengumpulan Ujian', body,
+      '<button class="btn btn-outline" onclick="closeModal()">Kembali Mengerjakan</button>' +
+      '<button class="btn btn-success" onclick="closeModal();executeSubmitStudentExam(false);">Ya, Kumpulkan Sekarang</button>');
+  }
+
+  function handleAutoTimeoutSubmit() {
+    showToast('Waktu ujian telah habis! Mengumpulkan jawaban secara otomatis...', 'warning');
+    executeSubmitStudentExam(true);
+  }
+
+  function executeSubmitStudentExam(isAutoTimeout) {
+    stopCheatListener();
+    if (STATE.examRunner.timerInterval) clearInterval(STATE.examRunner.timerInterval);
+    try { sessionStorage.removeItem('CBT_PRO_ACTIVE_EXAM'); } catch (e) {}
+
+    callBackend('submitStudentExam', [STATE.token, STATE.examRunner.participantId, isAutoTimeout], 'Mengumpulkan & menilai jawaban...').then(function (res) {
+      clearClientCache();
+      if (res && res.success) {
+        if (res.showScore && res.result) {
+          openModal('Ujian Selesai Dikumpulkan',
+            '<div class="text-center" style="padding:12px;">' +
+              '<div style="font-size:44px;font-weight:800;color:var(--primary);">' + res.result.FinalGrade + '</div>' +
+              '<div class="mt-2">' + (res.result.IsPassed ? '<span class="badge badge-success">TUNTAS</span>' : '<span class="badge badge-danger">BELUM TUNTAS</span>') + '</div>' +
+            '</div>',
+            '<a href="' + escapeHtml(buildPageUrl('ruang-siswa')) + '" target="_top" class="btn btn-primary" onclick="return handleNavClick(event, \'ruang-siswa\')">Kembali ke Ruang Siswa</a>');
+        } else {
+          showToast('Ujian berhasil dikumpulkan. Terima kasih!', 'success');
+          navigateTo('ruang-siswa', null, 'Kembali ke Ruang Siswa');
+        }
+      } else {
+        showToast((res && res.message) || 'Gagal mengumpulkan ujian.', 'error');
+      }
+    });
+  }
+
+  /* =========================================================
+   * ANTI-CHEAT LISTENER (BLUR, VISIBILITY, SHORTCUTS, AUDIO BEEP)
+   * ========================================================= */
+
+  function playAlertBeep() {
+    try {
+      var AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      var ctx = new AudioCtx();
+      var osc = ctx.createOscillator();
+      var gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = 660;
+      gain.gain.value = 0.08;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      setTimeout(function () { osc.stop(); ctx.close(); }, 220);
+    } catch (e) {}
+  }
+
+  function onExamVisibilityChange() {
+    if (_cheatListenerActive && document.hidden) {
+      triggerCheatViolation('PINDAH_TAB_ATAU_MINIMIZE');
+    }
+  }
+
+  function onExamWindowBlur() {
+    if (_cheatListenerActive && Date.now() > _ignoreBlurUntil) {
+      triggerCheatViolation('KELUAR_JENDELA_UJIAN');
+    }
+  }
+
+  function onExamKeyDown(e) {
+    if (!_cheatListenerActive) return;
+    var key = (e.key || '').toUpperCase();
+    var ctrl = e.ctrlKey || e.metaKey;
+    if (key === 'F12' || (ctrl && e.shiftKey && ['I', 'J', 'C'].indexOf(key) !== -1) || (ctrl && ['U', 'C', 'V', 'X', 'S', 'P'].indexOf(key) !== -1)) {
+      e.preventDefault();
+      showToast('Pintasan keyboard dinonaktifkan selama ujian!', 'warning');
+    }
+  }
+
+  function onExamContextMenu(e) {
+    if (_cheatListenerActive) {
+      e.preventDefault();
+      showToast('Klik kanan dinonaktifkan selama ujian.', 'warning');
+    }
+  }
+
+  function triggerCheatViolation(violationType) {
+    var now = Date.now();
+    if (now - _lastCheatTs < 1500) return;
+    _lastCheatTs = now;
+    _cheatCount++;
+
+    var badge = document.getElementById('cheatWarningBadge');
+    document.getElementById('cheatWarningCount').textContent = _cheatCount;
+    badge.classList.remove('hidden');
+    playAlertBeep();
+    showToast('PERINGATAN: Terdeteksi meninggalkan halaman ujian (' + _cheatCount + 'x)! Aktivitas ini tercatat untuk pengawas.', 'error');
+
+    callBackend('recordCheatViolation', [STATE.token, {
+      examId: STATE.examRunner.exam ? STATE.examRunner.exam.ExamID : '',
+      participantId: STATE.examRunner.participantId,
+      violationType: violationType,
+      count: _cheatCount
+    }], null).catch(function () {});
+  }
+
+  function startCheatListener() {
+    _cheatListenerActive = true;
+    document.addEventListener('visibilitychange', onExamVisibilityChange);
+    window.addEventListener('blur', onExamWindowBlur);
+    document.addEventListener('keydown', onExamKeyDown, true);
+    document.addEventListener('contextmenu', onExamContextMenu);
+  }
+
+  function stopCheatListener() {
+    _cheatListenerActive = false;
+    document.removeEventListener('visibilitychange', onExamVisibilityChange);
+    window.removeEventListener('blur', onExamWindowBlur);
+    document.removeEventListener('keydown', onExamKeyDown, true);
+    document.removeEventListener('contextmenu', onExamContextMenu);
+  }
+</script>

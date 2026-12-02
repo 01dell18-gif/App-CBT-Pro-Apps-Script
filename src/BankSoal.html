@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><?= pageTitle ?> - <?= schoolName ?> | CBT Pro</title>
+  <?!= include('HeadAssets'); ?>
+  <?!= include('StyleCSS'); ?>
+</head>
+<body data-page="<?= currentPage ?>" data-role="GURU">
+  <section id="teacherAppView" class="app-layout">
+    <?!= include('Sidebar'); ?>
+    <div class="main-area">
+      <?!= include('Header'); ?>
+      <main class="content-body">
+        <!-- 7. Menu Bank Soal (BankSoal.html) -->
+        <section id="tabBanks" class="teacher-tab">
+          <div class="page-header">
+            <div>
+              <h2 class="page-title">Bank Soal</h2>
+              <p class="page-subtitle">Organisasi kumpulan soal berdasarkan mata pelajaran, tingkat, dan materi</p>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="openBankModal()"><i class="fa-solid fa-plus"></i> Buat Bank Soal Baru</button>
+          </div>
+          <div class="card">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Judul Bank Soal</th><th>Mata Pelajaran</th><th>Tingkat Kelas</th><th>Topik / Materi</th><th>Tujuan Pembelajaran</th><th>Guru Penyusun</th><th>Jumlah Soal</th><th>Aksi</th></tr>
+                </thead>
+                <tbody id="banksTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </section>
+
+  <?!= include('CommonOverlays'); ?>
+  <?!= include('ModalVersion'); ?>
+  <?!= include('AppJS'); ?>
+  <?!= include('AppExamJS'); ?>
+</body>
+</html>

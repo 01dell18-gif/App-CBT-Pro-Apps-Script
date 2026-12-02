@@ -1,0 +1,1775 @@
+<script>
+  var STATE = {
+    token: localStorage.getItem('CBT_PRO_SESSION_TOKEN') || '',
+    session: null,
+    settings: {},
+    master: {
+      teachers: [],
+      students: [],
+      classes: [],
+      subjects: [],
+      banks: [],
+      exams: []
+    },
+    publicExamsList: [],
+    questionsList: [],
+    wordPreviewList: [],
+    currentReportData: null,
+    currentAnalysisData: null,
+    examRunner: {
+      participantId: null,
+      exam: null,
+      student: null,
+      questions: [],
+      answers: {},
+      currentIndex: 0,
+      remainingSeconds: 0,
+      timerInterval: null
+    }
+  };
+
+  var _cheatListenerActive = false;
+  var _cheatCount = 0;
+  var _lastCheatTs = 0;
+  var _ignoreBlurUntil = 0;
+
+  var TAB_TO_PAGE_MAP = {
+    'tabDashboard': 'dashboard',
+    'tabSettings': 'pengaturan',
+    'tabTeachers': 'guru',
+    'tabSubjects': 'mapel',
+    'tabClasses': 'kelas',
+    'tabStudents': 'siswa',
+    'tabBanks': 'bank-soal',
+    'tabQuestions': 'soal',
+    'tabWordImport': 'impor-word',
+    'tabExams': 'ujian',
+    'tabResults': 'hasil',
+    'tabItemAnalysis': 'analisis',
+    'tabMonitoring': 'monitoring',
+    'tabPrintAdmin': 'cetak'
+  };
+
+  /* =========================================================
+   * RPC WRAPPER & UI UTILITIES
+   * ========================================================= */
+
+  function callBackend(funcName, args, loadingMsg) {
+    if (loadingMsg !== null) showLoading(loadingMsg || 'Memuat data...');
+    return new Promise(function (resolve, reject) {
+      var runner = google.script.run
+        .withSuccessHandler(function (res) {
+          if (loadingMsg !== null) hideLoading();
+          resolve(res);
+        })
+        .withFailureHandler(function (err) {
+          if (loadingMsg !== null) hideLoading();
+          var msg = (err && err.message) ? err.message : String(err || 'Terjadi kesalahan server.');
+          showToast(msg, 'error');
+          reject(err);
+        });
+      runner[funcName].apply(runner, args || []);
+    });
+  }
+
+  function showLoading(text) {
+    document.getElementById('loadingText').textContent = text || 'Memuat data...';
+    document.getElementById('loadingOverlay').classList.remove('hidden');
+  }
+
+  function hideLoading() {
+    document.getElementById('loadingOverlay').classList.add('hidden');
+  }
+
+  function showToast(msg, type) {
+    var container = document.getElementById('toastContainer');
+    var el = document.createElement('div');
+    el.className = 'toast ' + (type || 'info');
+    var icon = type === 'success' ? 'fa-circle-check' : (type === 'error' ? 'fa-circle-xmark' : (type === 'warning' ? 'fa-triangle-exclamation' : 'fa-circle-info'));
+    el.innerHTML = '<i class="fa-solid ' + icon + '" style="margin-top:2px;"></i><div>' + escapeHtml(msg) + '</div>';
+    container.appendChild(el);
+    setTimeout(function () {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }, 4200);
+  }
+
+  function escapeHtml(str) {
+    return String(str === null || str === undefined ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatRichText(str) {
+    var raw = String(str || '');
+    // Izinkan hanya tag aman: <b>, <strong>, <i>, <u>, <br>, <ul>, <ol>, <li>
+    var escaped = escapeHtml(raw);
+    escaped = escaped.replace(/&lt;(\/?(b|strong|i|u|ul|ol|li))&gt;/gi, '<$1>');
+    escaped = escaped.replace(/&lt;br\s*\/?&gt;/gi, '<br>');
+    escaped = escaped.replace(/\n/g, '<br>');
+    return escaped;
+  }
+
+  function triggerMathJax(el) {
+    if (window.MathJax && window.MathJax.typesetPromise) {
+      window.MathJax.typesetPromise(el ? [el] : undefined).catch(function () {});
+    }
+  }
+
+  function openModal(title, bodyHtml, footerHtml, isLarge) {
+    document.getElementById('universalModalTitle').textContent = title;
+    document.getElementById('universalModalBody').innerHTML = bodyHtml;
+    document.getElementById('universalModalFooter').innerHTML = footerHtml || '';
+    var box = document.getElementById('universalModalBox');
+    if (isLarge) box.classList.add('modal-lg');
+    else box.classList.remove('modal-lg');
+    document.getElementById('universalModal').classList.remove('hidden');
+  }
+
+  function closeModal() {
+    document.getElementById('universalModal').classList.add('hidden');
+    document.getElementById('universalModalBody').innerHTML = '';
+    document.getElementById('universalModalFooter').innerHTML = '';
+  }
+
+  function openVersionModal() {
+    var m = document.getElementById('versionModal');
+    if (m) m.classList.remove('hidden');
+  }
+
+  function closeVersionModal() {
+    var m = document.getElementById('versionModal');
+    if (m) m.classList.add('hidden');
+  }
+
+  function readFileAsBase64(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(reader.result); };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  /* =========================================================
+   * TRUE MPA ROUTING, IFRAME SANDBOX & AUTH GUARD
+   * ========================================================= */
+
+  function buildPageUrl(page, params) {
+    var base = window.APP_BASE_URL || '';
+    if (!base) {
+      try { base = window.location.href.split('?')[0]; } catch (e) { base = ''; }
+    }
+    var sep = base.indexOf('?') !== -1 ? '&' : '?';
+    var url = base + sep + 'page=' + encodeURIComponent(page || 'portal');
+    if (params && typeof params === 'object') {
+      Object.keys(params).forEach(function (k) {
+        if (params[k] !== undefined && params[k] !== null && params[k] !== '') {
+          url += '&' + encodeURIComponent(k) + '=' + encodeURIComponent(params[k]);
+        }
+      });
+    }
+    return url;
+  }
+
+  function navigateTo(page, params, fallbackLabel) {
+    try {
+      sessionStorage.setItem('cbtpro_active_page', page);
+      localStorage.setItem('cbtpro_active_page', page);
+    } catch (e) {}
+
+    var url = buildPageUrl(page, params);
+    var label = fallbackLabel || 'Membuka halaman';
+    showLoading(label + '...');
+
+    try {
+      if (window.top && window.top !== window) {
+        window.top.location.href = url;
+      } else {
+        window.location.href = url;
+      }
+    } catch (e2) {
+      window.location.href = url;
+    }
+
+    // Fallback aman bila browser memblokir redirect asinkron dari dalam iframe sandbox
+    setTimeout(function () {
+      hideLoading();
+      openModal(
+        label,
+        '<p style="margin:0 0 8px;">Klik tombol di bawah ini untuk membuka halaman tujuan:</p>',
+        '<a href="' + escapeHtml(url) + '" target="_top" class="btn btn-primary btn-lg" style="width:100%;"><i class="fa-solid fa-arrow-right"></i> Lanjutkan</a>'
+      );
+    }, 2200);
+  }
+
+  function handleNavClick(e, page) {
+    closeSidebar();
+    if (e && (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1)) return true;
+    if (!window.APP_BASE_URL) {
+      if (e) e.preventDefault();
+      navigateTo(page);
+      return false;
+    }
+    showLoading('Membuka halaman...');
+    setTimeout(hideLoading, 6000);
+    return true;
+  }
+
+  function getPanelPageForSession() {
+    return (STATE.session && STATE.session.Role === 'GURU') ? 'dashboard' : 'ruang-siswa';
+  }
+
+  function handlePortalLoginClick(e) {
+    var targetPage = (STATE.token && STATE.session) ? getPanelPageForSession() : 'login';
+    return handleNavClick(e, targetPage);
+  }
+
+  function handlePortalBackClick(e) {
+    return handleNavClick(e, getPanelPageForSession());
+  }
+
+  function showAuthGuard(targetPage, message, title) {
+    hideLoading();
+    var ov = document.getElementById('authGuardOverlay');
+    if (!ov) return;
+    var tEl = document.getElementById('authGuardTitle');
+    var mEl = document.getElementById('authGuardMessage');
+    var lEl = document.getElementById('authGuardLink');
+    if (tEl && title) tEl.textContent = title;
+    if (mEl && message) mEl.textContent = message;
+    if (lEl) lEl.href = buildPageUrl(targetPage || 'login');
+    ov.classList.remove('hidden');
+  }
+
+  function showPortalView() {
+    navigateTo('portal', null, 'Buka Web Publik');
+  }
+
+  function showLoginView() {
+    if (STATE.token && STATE.session) {
+      returnToPanel();
+      return;
+    }
+    navigateTo('login', null, 'Buka Halaman Login');
+  }
+
+  function returnToPanel() {
+    if (!STATE.session) {
+      navigateTo('login', null, 'Buka Halaman Login');
+      return;
+    }
+    navigateTo(getPanelPageForSession(), null, 'Kembali ke Dashboard');
+  }
+
+  function updatePortalSessionBar() {
+    var bar = document.getElementById('portalSessionBar');
+    var loggedIn = !!(STATE.token && STATE.session);
+    var panelPage = getPanelPageForSession();
+    if (bar) {
+      bar.classList.toggle('hidden', !loggedIn);
+      var nameEl = document.getElementById('portalSessionName');
+      if (nameEl && loggedIn) {
+        nameEl.textContent = (STATE.session.FullName || 'Pengguna') + (STATE.session.Role === 'GURU' ? ' (Guru/Admin)' : ' (Siswa)');
+      }
+      var backLink = document.getElementById('portalSessionBackLink');
+      if (backLink) backLink.href = buildPageUrl(panelPage);
+    }
+    document.querySelectorAll('.portal-login-link').forEach(function (el) {
+      el.href = buildPageUrl(loggedIn ? panelPage : 'login');
+    });
+    document.querySelectorAll('.portal-login-label').forEach(function (el) {
+      if (loggedIn) {
+        el.textContent = (STATE.session && STATE.session.Role === 'GURU') ? 'Kembali ke Dashboard' : 'Masuk Ruang Siswa';
+      } else {
+        el.textContent = el.getAttribute('data-default-label');
+      }
+    });
+  }
+
+  /* ---------- Aktivasi Admin Pertama (akun hanya dibuat di database) ---------- */
+  function toggleFirstAdminSetup(show) {
+    var setupBox = document.getElementById('firstAdminSetupBox');
+    var loginForm = document.getElementById('loginForm');
+    var loggedBox = document.getElementById('alreadyLoggedInBox');
+    if (loggedBox && !loggedBox.classList.contains('hidden')) return;
+    if (setupBox) setupBox.classList.toggle('hidden', !show);
+    if (loginForm) loginForm.classList.toggle('hidden', !!show);
+  }
+
+  function handleFirstAdminSubmit(e) {
+    e.preventDefault();
+    var pass = document.getElementById('setupAdminPassword').value;
+    var pass2 = document.getElementById('setupAdminPassword2').value;
+    if (pass !== pass2) {
+      showToast('Konfirmasi password tidak sama.', 'error');
+      return;
+    }
+    var payload = {
+      FullName: document.getElementById('setupAdminName').value.trim(),
+      Username: document.getElementById('setupAdminUsername').value.trim(),
+      Password: pass
+    };
+    callBackend('setupFirstAdmin', [payload], 'Menyimpan akun admin ke database...').then(function (res) {
+      if (!res || !res.success) {
+        showToast((res && res.message) || 'Gagal membuat akun admin.', 'error');
+        return;
+      }
+      STATE.needsAdminSetup = false;
+      toggleFirstAdminSetup(false);
+      document.getElementById('loginUsername').value = payload.Username;
+      document.getElementById('loginPassword').focus();
+      showToast(res.message, 'success');
+    });
+  }
+
+  /* =========================================================
+   * CLIENT SWR CACHE (INSTANT RENDER + BACKGROUND SYNC)
+   * ========================================================= */
+
+  var CLIENT_SWR_TTL_MS = 5 * 60 * 1000;
+  var _qFilterDebounceTimer = null;
+
+  function getClientCache(key, maxAgeMs) {
+    try {
+      var raw = sessionStorage.getItem('CBT_SWR_' + key);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      if (!parsed || !parsed.ts) return null;
+      if (maxAgeMs && (Date.now() - parsed.ts > maxAgeMs)) return null;
+      return parsed.data;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function setClientCache(key, value) {
+    try {
+      sessionStorage.setItem('CBT_SWR_' + key, JSON.stringify({ ts: Date.now(), data: value }));
+    } catch (e) {}
+  }
+
+  function clearClientCache() {
+    try {
+      var toRemove = [];
+      for (var i = 0; i < sessionStorage.length; i++) {
+        var k = sessionStorage.key(i);
+        if (k && k.indexOf('CBT_SWR_') === 0) toRemove.push(k);
+      }
+      toRemove.forEach(function (k) { sessionStorage.removeItem(k); });
+    } catch (e) {}
+  }
+
+  function setSyncBadge(visible) {
+    var el = document.getElementById('headerSyncBadge');
+    if (el) el.classList.toggle('hidden', !visible);
+  }
+
+  function applyPublicPortalPayload(res) {
+    if (!res || !res.success) return;
+    STATE.needsAdminSetup = !!res.needsAdminSetup;
+    if (window.CURRENT_PAGE === 'login') toggleFirstAdminSetup(STATE.needsAdminSetup);
+    if (!STATE.session) STATE.settings = res.settings || {};
+    STATE.publicExamsList = res.exams || [];
+    applyBranding(res.settings || {});
+    renderPortalScheduleCards(STATE.publicExamsList);
+  }
+
+  function loadPublicPortalData() {
+    callBackend('getPublicPortalBundle', [], null).then(function (res) {
+      applyPublicPortalPayload(res);
+    }).catch(function () {});
+  }
+
+  function renderPortalScheduleCards(exams) {
+    var grid = document.getElementById('portalScheduleCardsGrid');
+    if (!grid) return;
+    var list = exams || STATE.publicExamsList || [];
+    var countBadge = document.getElementById('portalExamCountBadge');
+    if (countBadge) countBadge.textContent = list.length + ' Ujian Terdaftar';
+
+    if (list.length === 0) {
+      grid.innerHTML = '<div class="portal-schedule-empty text-center text-muted" style="grid-column:1/-1;padding:34px 14px;">Belum ada jadwal ujian yang dipublikasikan.</div>';
+      return;
+    }
+
+    grid.innerHTML = list.map(function (ex) {
+      var statusBadge = ex.Status === 'Aktif'
+        ? '<span class="badge badge-success"><i class="fa-solid fa-bolt"></i> Sedang Berlangsung</span>'
+        : '<span class="badge badge-warning"><i class="fa-regular fa-clock"></i> Terjadwal</span>';
+
+      var classBadges = (ex.ClassNames || []).map(function (c) {
+        return '<span class="badge badge-muted" style="margin:2px;">' + escapeHtml(c) + '</span>';
+      }).join('') || '<span class="text-muted">-</span>';
+
+      return '<div class="portal-schedule-card">' +
+        '<div>' +
+          '<div class="flex-between">' +
+            '<span class="badge badge-primary"><i class="fa-solid fa-book"></i> ' + escapeHtml(ex.SubjectName) + '</span>' +
+            statusBadge +
+          '</div>' +
+          '<h4>' + escapeHtml(ex.ExamTitle) + '</h4>' +
+          '<div style="font-size:12.5px;color:var(--text-muted);line-height:1.7;margin-bottom:10px;">' +
+            '<div><i class="fa-regular fa-calendar"></i> ' + escapeHtml(ex.ExamDate) + ' • ' + escapeHtml(ex.StartTime) + ' - ' + escapeHtml(ex.EndTime) + ' ' + escapeHtml(ex.Timezone) + '</div>' +
+            '<div><i class="fa-regular fa-hourglass-half"></i> Durasi: <strong>' + ex.DurationMinutes + ' Menit</strong> • ' + ex.QuestionCount + ' Soal</div>' +
+            '<div style="margin-top:4px;"><i class="fa-solid fa-users"></i> Kelas: ' + classBadges + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">' +
+          '<a href="' + escapeHtml(buildPageUrl((STATE.token && STATE.session) ? getPanelPageForSession() : 'login')) + '" target="_top" class="btn btn-primary btn-sm portal-login-link" style="width:100%;" onclick="return handlePortalLoginClick(event)">' +
+            '<i class="fa-solid fa-right-to-bracket"></i> <span class="portal-login-label" data-default-label="Masuk Ruang Ujian">' + ((STATE.token && STATE.session) ? (STATE.session.Role === 'GURU' ? 'Kembali ke Dashboard' : 'Masuk Ruang Siswa') : 'Masuk Ruang Ujian') + '</span>' +
+          '</a>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function filterPortalSchedules() {
+    var searchEl = document.getElementById('portalScheduleSearch');
+    var q = (searchEl ? searchEl.value : '').toLowerCase().trim();
+    if (!q) {
+      renderPortalScheduleCards(STATE.publicExamsList);
+      return;
+    }
+    var filtered = (STATE.publicExamsList || []).filter(function (ex) {
+      var matchTitle = String(ex.ExamTitle || '').toLowerCase().indexOf(q) !== -1;
+      var matchSub = String(ex.SubjectName || '').toLowerCase().indexOf(q) !== -1;
+      var matchClass = (ex.ClassNames || []).some(function (c) {
+        return String(c).toLowerCase().indexOf(q) !== -1;
+      });
+      return matchTitle || matchSub || matchClass;
+    });
+    renderPortalScheduleCards(filtered);
+  }
+
+  /* =========================================================
+   * BOOTSTRAP, AUTH & ROUTING (TRUE MPA PAGE-AWARE)
+   * ========================================================= */
+
+  document.addEventListener('DOMContentLoaded', function () {
+    var page = window.CURRENT_PAGE || 'portal';
+    var role = window.PAGE_ROLE || 'PUBLIC';
+    var params = window.PAGE_PARAMS || {};
+
+    if (page === 'portal') {
+      updatePortalSessionBar();
+      if (window.INITIAL_PORTAL_DATA && window.INITIAL_PORTAL_DATA.success) {
+        applyPublicPortalPayload(window.INITIAL_PORTAL_DATA);
+      } else {
+        loadPublicPortalData();
+      }
+      if (STATE.token) {
+        callBackend('validateSessionToken', [STATE.token], null).then(function (res) {
+          if (res && res.success) {
+            STATE.session = res.session;
+            STATE.settings = res.settings || {};
+            applyBranding(STATE.settings);
+            updatePortalSessionBar();
+          } else {
+            localStorage.removeItem('CBT_PRO_SESSION_TOKEN');
+            STATE.token = '';
+            updatePortalSessionBar();
+          }
+        }).catch(function () {});
+      }
+      return;
+    }
+
+    if (page === 'login') {
+      loadPublicPortalData();
+      if (STATE.token) {
+        callBackend('validateSessionToken', [STATE.token], 'Memeriksa sesi login...').then(function (res) {
+          if (res && res.success) {
+            STATE.session = res.session;
+            STATE.settings = res.settings || {};
+            applyBranding(STATE.settings);
+            var targetPage = getPanelPageForSession();
+            var box = document.getElementById('alreadyLoggedInBox');
+            var nameEl = document.getElementById('alreadyLoggedInName');
+            var linkEl = document.getElementById('alreadyLoggedInLink');
+            var formEl = document.getElementById('loginForm');
+            var setupBox = document.getElementById('firstAdminSetupBox');
+            if (nameEl) nameEl.textContent = (STATE.session.FullName || 'Pengguna') + ' (' + STATE.session.Role + ')';
+            if (linkEl) linkEl.href = buildPageUrl(targetPage);
+            if (box) box.classList.remove('hidden');
+            if (formEl) formEl.classList.add('hidden');
+            if (setupBox) setupBox.classList.add('hidden');
+            navigateTo(targetPage, null, 'Masuk ke Dashboard');
+          } else {
+            localStorage.removeItem('CBT_PRO_SESSION_TOKEN');
+            STATE.token = '';
+          }
+        }).catch(function () {});
+      }
+      return;
+    }
+
+    if (role === 'GURU') {
+      if (!STATE.token) {
+        showAuthGuard('login', 'Anda belum login. Silakan masuk menggunakan akun Guru atau Administrator.');
+        return;
+      }
+      refreshTeacherData(false);
+      return;
+    }
+
+    if (page === 'ruang-siswa') {
+      if (!STATE.token) {
+        showAuthGuard('login', 'Silakan login menggunakan NIS / Username siswa untuk mengakses Ruang Ujian.');
+        return;
+      }
+      loadStudentDashboard();
+      return;
+    }
+
+    if (page === 'runner-ujian') {
+      if (!STATE.token) {
+        showAuthGuard('login', 'Sesi login siswa diperlukan untuk mengerjakan ujian.');
+        return;
+      }
+      var examId = params.examId || '';
+      try {
+        if (!examId) examId = sessionStorage.getItem('CBT_PRO_ACTIVE_EXAM') || '';
+      } catch (e) {}
+      if (typeof initExamRunnerPage === 'function') {
+        initExamRunnerPage(examId);
+      }
+    }
+  });
+
+  function applyBranding(s) {
+    var logo = s.SCHOOL_LOGO || (window.APP_FALLBACK_LOGO || '');
+    var name = s.SCHOOL_NAME || 'CBT Pro';
+    var sub = 'Sistem Ujian Berbasis Komputer • TP ' + (s.ACADEMIC_YEAR || '2026/2027') + ' (' + (s.SEMESTER || 'Ganjil') + ')';
+    var addr = s.SCHOOL_ADDRESS || 'Alamat Sekolah';
+
+    ['portalSchoolLogo', 'portalFooterLogo', 'loginSchoolLogo', 'sidebarSchoolLogo', 'stuTopbarLogo', 'settingLogoPreviewImg'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.src = logo;
+    });
+    ['portalSchoolName', 'portalFooterSchoolName', 'loginSchoolName', 'topbarSchoolTitle', 'stuTopbarSchoolName'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.textContent = name;
+    });
+    var loginSub = document.getElementById('loginSubtitle');
+    if (loginSub) loginSub.textContent = sub;
+    var portalSub = document.getElementById('portalAcademicSub');
+    if (portalSub) portalSub.textContent = sub;
+    var footerAddr = document.getElementById('portalFooterSchoolAddress');
+    if (footerAddr) footerAddr.textContent = addr;
+
+    var acadText = 'TP ' + (s.ACADEMIC_YEAR || '2026/2027') + ' • ' + (s.SEMESTER || 'Ganjil');
+    ['topbarAcademicSub', 'stuTopbarAcademic'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.textContent = acadText;
+    });
+  }
+
+  function handleLoginSubmit(e) {
+    e.preventDefault();
+    var username = document.getElementById('loginUsername').value.trim();
+    var password = document.getElementById('loginPassword').value;
+    callBackend('loginUser', [{ username: username, password: password }], 'Memeriksa akun...').then(function (res) {
+      if (!res || !res.success) {
+        showToast((res && res.message) || 'Login gagal.', 'error');
+        return;
+      }
+      STATE.token = res.session.token;
+      STATE.session = res.session;
+      STATE.settings = res.settings || {};
+      clearClientCache();
+      localStorage.setItem('CBT_PRO_SESSION_TOKEN', STATE.token);
+      applyBranding(STATE.settings);
+      showToast(res.message || 'Login berhasil!', 'success');
+      routeByRole();
+    });
+  }
+
+  function routeByRole() {
+    var targetPage = (STATE.session && STATE.session.Role === 'GURU') ? 'dashboard' : 'ruang-siswa';
+    navigateTo(targetPage, null, 'Masuk ke Dashboard');
+  }
+
+  function handleLogout() {
+    if (typeof stopCheatListener === 'function') stopCheatListener();
+    if (STATE.examRunner && STATE.examRunner.timerInterval) clearInterval(STATE.examRunner.timerInterval);
+    var tkn = STATE.token;
+    localStorage.removeItem('CBT_PRO_SESSION_TOKEN');
+    try { sessionStorage.removeItem('CBT_PRO_ACTIVE_EXAM'); } catch (e) {}
+    clearClientCache();
+    STATE.token = '';
+    STATE.session = null;
+    callBackend('logoutUser', [tkn], null).catch(function () {});
+
+    var lp = document.getElementById('loginPassword');
+    if (lp) lp.value = '';
+    showToast('Anda telah keluar dari aplikasi.', 'info');
+    navigateTo('portal', null, 'Kembali ke Web Publik');
+  }
+
+  /* =========================================================
+   * ACCORDION DROPDOWN SIDEBAR & TEACHER NAVIGATION
+   * ========================================================= */
+
+  function toggleSidebar() {
+    var sb = document.getElementById('teacherSidebar');
+    var bd = document.getElementById('sidebarBackdrop');
+    var isOpen = sb.classList.toggle('open');
+    if (bd) bd.classList.toggle('hidden', !isOpen);
+  }
+
+  function closeSidebar() {
+    var sb = document.getElementById('teacherSidebar');
+    var bd = document.getElementById('sidebarBackdrop');
+    if (sb) sb.classList.remove('open');
+    if (bd) bd.classList.add('hidden');
+  }
+
+  function toggleSidebarGroup(groupKey) {
+    var target = document.getElementById('group_' + groupKey);
+    var isCurrentlyOpen = target && target.classList.contains('open');
+
+    // KUNCI: saat grup menu dibuka, grup yang lain tertutup otomatis!
+    document.querySelectorAll('.sidebar-group').forEach(function (g) {
+      if (g.getAttribute('data-group') !== groupKey) {
+        g.classList.remove('open');
+      }
+    });
+
+    if (target) {
+      if (isCurrentlyOpen) {
+        target.classList.remove('open');
+      } else {
+        target.classList.add('open');
+      }
+    }
+  }
+
+  function openSidebarGroupForTab(groupKey) {
+    document.querySelectorAll('.sidebar-group').forEach(function (g) {
+      if (g.getAttribute('data-group') === groupKey) {
+        g.classList.add('open');
+      } else {
+        g.classList.remove('open');
+      }
+    });
+  }
+
+  function switchTeacherTab(tabId) {
+    var page = TAB_TO_PAGE_MAP[tabId] || 'dashboard';
+    navigateTo(page, null, 'Membuka halaman');
+  }
+
+  function refreshCurrentPage() {
+    clearClientCache();
+    refreshTeacherData(true).then(function (ok) {
+      if (!ok) return;
+      if (window.CURRENT_PAGE === 'monitoring' && typeof loadMonitoringTable === 'function') loadMonitoringTable();
+    });
+  }
+
+  function applyTeacherPagePayload(res) {
+    if (!res || !res.success) return;
+    var params = window.PAGE_PARAMS || {};
+    var page = window.CURRENT_PAGE || 'dashboard';
+
+    if (res.session) {
+      STATE.session = res.session;
+      var tn = document.getElementById('topbarTeacherName');
+      if (tn) tn.textContent = res.session.FullName || 'Admin';
+    }
+    STATE.settings = res.settings || {};
+    if (res.teachers) STATE.master.teachers = res.teachers;
+    if (res.students) STATE.master.students = res.students;
+    if (res.classes) STATE.master.classes = res.classes;
+    if (res.subjects) STATE.master.subjects = res.subjects;
+    if (res.banks) STATE.master.banks = res.banks;
+    if (res.exams) STATE.master.exams = res.exams;
+    if (res.questions) STATE.questionsList = res.questions;
+
+    applyBranding(STATE.settings);
+    populateSettingsForm();
+    if (res.stats) renderDashboardStats(res.stats);
+    renderTeachersTable();
+    renderSubjectsTable();
+    renderClassesTable();
+    populateMasterSelects();
+    if (page === 'soal' && params.bankId && document.getElementById('filterQBank')) {
+      document.getElementById('filterQBank').value = params.bankId;
+    }
+    if (page === 'analisis' && params.examId && document.getElementById('analysisExamSelect')) {
+      document.getElementById('analysisExamSelect').value = params.examId;
+    }
+    renderStudentsTable();
+    renderBanksTable();
+    if (typeof renderExamsTable === 'function') renderExamsTable();
+    if (res.questions) renderQuestionsTable();
+    if (res.monitoring && typeof renderMonitoringRows === 'function') renderMonitoringRows(res.monitoring);
+    if (res.initialAnalysis && typeof renderItemAnalysisResult === 'function') renderItemAnalysisResult(res.initialAnalysis);
+  }
+
+  function refreshTeacherData(forceFresh) {
+    var page = window.CURRENT_PAGE || 'dashboard';
+    var params = window.PAGE_PARAMS || {};
+    var cacheKey = 'teacher_' + page + '_' + (params.bankId || params.examId || '');
+    var cached = !forceFresh ? getClientCache(cacheKey, CLIENT_SWR_TTL_MS) : null;
+
+    if (cached && cached.success) {
+      applyTeacherPagePayload(cached);
+      setSyncBadge(true);
+    }
+
+    var loadingMsg = cached ? null : 'Memuat data...';
+    return callBackend('getTeacherPageData', [STATE.token, page, params], loadingMsg).then(function (res) {
+      setSyncBadge(false);
+      if (!res || !res.success) {
+        var msg = (res && res.message) || 'Sesi login tidak valid atau telah berakhir.';
+        localStorage.removeItem('CBT_PRO_SESSION_TOKEN');
+        clearClientCache();
+        STATE.token = '';
+        STATE.session = null;
+        showAuthGuard('login', msg);
+        return false;
+      }
+      setClientCache(cacheKey, res);
+      applyTeacherPagePayload(res);
+      return true;
+    }).catch(function (err) {
+      setSyncBadge(false);
+      var msg = (err && err.message) ? err.message : 'Sesi login tidak valid atau akses ditolak.';
+      localStorage.removeItem('CBT_PRO_SESSION_TOKEN');
+      clearClientCache();
+      STATE.token = '';
+      STATE.session = null;
+      showAuthGuard('login', msg);
+      return false;
+    });
+  }
+
+  function renderDashboardStats(stats) {
+    var map = {
+      statTotalStudents: stats.totalStudents || 0,
+      statTotalTeachers: stats.totalTeachers || 0,
+      statTotalBanks: stats.totalBanks || 0,
+      statTotalQuestions: stats.totalQuestions || 0,
+      statActiveExams: stats.activeExams || 0
+    };
+    Object.keys(map).forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.textContent = map[id];
+    });
+
+    var tbody = document.getElementById('dashboardRecentExamsBody');
+    if (!tbody) return;
+    var recent = STATE.master.exams.slice().reverse().slice(0, 8);
+    if (recent.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted">Belum ada jadwal ujian.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = recent.map(function (ex) {
+      return '<tr>' +
+        '<td><strong>' + escapeHtml(ex.ExamTitle) + '</strong></td>' +
+        '<td>' + escapeHtml(ex.SubjectName) + '</td>' +
+        '<td>' + escapeHtml(ex.ExamDate) + '<br><small class="text-muted">' + escapeHtml(ex.StartTime) + ' - ' + escapeHtml(ex.EndTime) + '</small></td>' +
+        '<td>' + ex.DurationMinutes + ' Menit</td>' +
+        '<td>' + ex.QuestionCount + ' Soal</td>' +
+        '<td><span class="badge badge-primary">' + escapeHtml(ex.Token || 'Tanpa Token') + '</span></td>' +
+        '<td>' + renderExamStatusBadge(ex.Status) + '</td>' +
+        '<td>' + (ex.FinishedCount || 0) + ' Siswa</td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  function renderExamStatusBadge(status) {
+    var cls = status === 'Aktif' ? 'badge-success' : (status === 'Terjadwal' ? 'badge-warning' : (status === 'Selesai' ? 'badge-primary' : 'badge-muted'));
+    return '<span class="badge ' + cls + '">' + escapeHtml(status) + '</span>';
+  }
+
+  function populateMasterSelects() {
+    var clsOpts = '<option value="">-- Semua Kelas --</option>' + STATE.master.classes.map(function (c) {
+      return '<option value="' + c.ClassID + '">' + escapeHtml(c.ClassName) + '</option>';
+    }).join('');
+    ['filterStudentClass', 'printCardClassSelect', 'printAttendClassSelect'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.innerHTML = clsOpts;
+    });
+
+    var bankOpts = '<option value="">-- Semua Bank Soal --</option>' + STATE.master.banks.map(function (b) {
+      return '<option value="' + b.BankID + '">' + escapeHtml(b.BankTitle) + ' (' + escapeHtml(b.SubjectName) + ')</option>';
+    }).join('');
+    var fqBank = document.getElementById('filterQBank');
+    if (fqBank) fqBank.innerHTML = bankOpts;
+    var wordBank = document.getElementById('wordImportBankSelect');
+    if (wordBank) {
+      wordBank.innerHTML = '<option value="">-- Pilih Bank Soal Tujuan --</option>' + STATE.master.banks.map(function (b) {
+        return '<option value="' + b.BankID + '">' + escapeHtml(b.BankTitle) + ' (' + escapeHtml(b.SubjectName) + ')</option>';
+      }).join('');
+    }
+
+    var subOpts = '<option value="">-- Semua Mata Pelajaran --</option>' + STATE.master.subjects.map(function (s) {
+      return '<option value="' + s.SubjectID + '">' + escapeHtml(s.SubjectName) + '</option>';
+    }).join('');
+    ['filterQSubject', 'analysisSubjectSelect'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.innerHTML = subOpts;
+    });
+
+    var exOpts = '<option value="">-- Pilih Jadwal Ujian --</option>' + STATE.master.exams.map(function (ex) {
+      return '<option value="' + ex.ExamID + '">' + escapeHtml(ex.ExamTitle) + ' (' + escapeHtml(ex.SubjectName) + ')</option>';
+    }).join('');
+    ['reportExamSelect', 'analysisExamSelect', 'printAttendExamSelect'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.innerHTML = exOpts;
+    });
+    var monSel = document.getElementById('monitoringExamSelect');
+    if (monSel) {
+      monSel.innerHTML = '<option value="">-- Semua Ujian --</option>' + STATE.master.exams.map(function (ex) {
+        return '<option value="' + ex.ExamID + '">' + escapeHtml(ex.ExamTitle) + '</option>';
+      }).join('');
+    }
+  }
+
+  /* =========================================================
+   * IDENTITAS SEKOLAH & DATABASE PORTABILITY
+   * ========================================================= */
+
+  function populateSettingsForm() {
+    if (!document.getElementById('setSchoolName')) return;
+    var s = STATE.settings || {};
+    document.getElementById('setSchoolName').value = s.SCHOOL_NAME || '';
+    document.getElementById('setAcademicYear').value = s.ACADEMIC_YEAR || '2026/2027';
+    document.getElementById('setSemester').value = s.SEMESTER || 'Ganjil';
+    document.getElementById('setTimezone').value = s.TIMEZONE || 'WITA';
+    document.getElementById('setPrincipalName').value = s.PRINCIPAL_NAME || '';
+    document.getElementById('setPrincipalNip').value = s.PRINCIPAL_NIP || '';
+    document.getElementById('setSchoolLogoUrl').value = s.SCHOOL_LOGO_RAW || '';
+    document.getElementById('setSchoolAddress').value = s.SCHOOL_ADDRESS || '';
+    document.getElementById('setSpreadsheetId').value = s.SPREADSHEET_ID || '';
+    document.getElementById('setDriveFolderId').value = s.DRIVE_FOLDER_ID || '';
+    var fileInput = document.getElementById('setLogoFileInput');
+    if (fileInput) fileInput.value = '';
+
+    // Pratinjau logo aktif & tautan cepat database
+    var logo = s.SCHOOL_LOGO || window.APP_FALLBACK_LOGO || '';
+    var img = document.getElementById('settingLogoPreviewImg');
+    if (img) img.src = logo;
+    var urlText = document.getElementById('settingLogoPreviewUrlText');
+    if (urlText) urlText.textContent = s.SCHOOL_LOGO_RAW ? s.SCHOOL_LOGO_RAW : 'Belum ada logo di database (menggunakan ikon bawaan).';
+    var title = document.getElementById('settingLogoPreviewTitle');
+    if (title) title.textContent = 'Logo Terpasang Saat Ini';
+
+    var ssLink = document.getElementById('settingLinkSpreadsheet');
+    if (ssLink) {
+      ssLink.href = s.SPREADSHEET_ID ? 'https://docs.google.com/spreadsheets/d/' + s.SPREADSHEET_ID + '/edit' : '#';
+      ssLink.classList.toggle('disabled', !s.SPREADSHEET_ID);
+    }
+    var drvLink = document.getElementById('settingLinkDrive');
+    if (drvLink) {
+      drvLink.href = s.DRIVE_FOLDER_ID ? 'https://drive.google.com/drive/folders/' + s.DRIVE_FOLDER_ID : '#';
+      drvLink.classList.toggle('disabled', !s.DRIVE_FOLDER_ID);
+    }
+  }
+
+  function toDriveThumbnail(input) {
+    var str = String(input || '').trim();
+    if (!str) return '';
+    var idOnly = /^[-\w]{25,}$/.test(str);
+    if (idOnly) return 'https://drive.google.com/thumbnail?id=' + str + '&sz=w1000';
+    if (str.indexOf('drive.google.com') !== -1) {
+      var m = str.match(/[-\w]{25,}/);
+      if (m) return 'https://drive.google.com/thumbnail?id=' + m[0] + '&sz=w1000';
+    }
+    return str;
+  }
+
+  function previewLogoUrlInput(value) {
+    var img = document.getElementById('settingLogoPreviewImg');
+    var title = document.getElementById('settingLogoPreviewTitle');
+    var urlText = document.getElementById('settingLogoPreviewUrlText');
+    var url = toDriveThumbnail(value);
+    if (!img) return;
+    if (url) {
+      img.src = url;
+      if (title) title.textContent = 'Pratinjau Logo Baru (belum disimpan)';
+      if (urlText) urlText.textContent = value;
+    } else {
+      populateSettingsForm();
+    }
+  }
+
+  function previewLocalLogoFile(input) {
+    if (!input.files || !input.files[0]) return;
+    readFileAsBase64(input.files[0]).then(function (b64) {
+      var img = document.getElementById('settingLogoPreviewImg');
+      if (img) img.src = b64;
+      var title = document.getElementById('settingLogoPreviewTitle');
+      if (title) title.textContent = 'Pratinjau Logo Unggahan (akan disimpan ke Drive)';
+      var urlText = document.getElementById('settingLogoPreviewUrlText');
+      if (urlText) urlText.textContent = input.files[0].name;
+    });
+  }
+
+  function handleSaveSettings(e) {
+    e.preventDefault();
+    var fileInput = document.getElementById('setLogoFileInput');
+    var payload = {
+      SCHOOL_NAME: document.getElementById('setSchoolName').value,
+      ACADEMIC_YEAR: document.getElementById('setAcademicYear').value,
+      SEMESTER: document.getElementById('setSemester').value,
+      TIMEZONE: document.getElementById('setTimezone').value,
+      PRINCIPAL_NAME: document.getElementById('setPrincipalName').value,
+      PRINCIPAL_NIP: document.getElementById('setPrincipalNip').value,
+      SCHOOL_LOGO: document.getElementById('setSchoolLogoUrl').value,
+      SCHOOL_ADDRESS: document.getElementById('setSchoolAddress').value,
+      SPREADSHEET_ID: document.getElementById('setSpreadsheetId').value,
+      DRIVE_FOLDER_ID: document.getElementById('setDriveFolderId').value
+    };
+
+    var p = (fileInput.files && fileInput.files[0])
+      ? readFileAsBase64(fileInput.files[0]).then(function (b64) {
+          payload.logoBase64 = b64;
+          payload.logoMimeType = fileInput.files[0].type;
+        })
+      : Promise.resolve();
+
+    p.then(function () {
+      return callBackend('saveSchoolSettings', [STATE.token, payload], 'Menyimpan identitas sekolah...');
+    }).then(function (res) {
+      if (res && res.success) {
+        clearClientCache();
+        STATE.settings = res.settings || {};
+        applyBranding(STATE.settings);
+        populateSettingsForm();
+        fileInput.value = '';
+        showToast(res.message, 'success');
+      } else {
+        showToast((res && res.message) || 'Gagal menyimpan pengaturan.', 'error');
+      }
+    });
+  }
+
+  function handleInitDatabaseStructure() {
+    clearClientCache();
+    callBackend('initializeDatabaseStructure', [STATE.token], 'Menyinkronkan struktur 12 sheet database...').then(function (res) {
+      if (res && res.success) showToast(res.message, 'success');
+    });
+  }
+
+  /* =========================================================
+   * CRUD GURU, MAPEL, KELAS, SISWA & EXCEL
+   * ========================================================= */
+
+  function renderTeachersTable() {
+    var tbody = document.getElementById('teachersTableBody');
+    if (!tbody) return;
+    var inp = document.getElementById('searchTeacherInput');
+    var q = ((inp ? inp.value : '') || '').toLowerCase();
+    var subMap = {};
+    STATE.master.subjects.forEach(function (s) { subMap[s.SubjectID] = s.SubjectName; });
+
+    var list = STATE.master.teachers.filter(function (t) {
+      return !q || String(t.FullName).toLowerCase().indexOf(q) !== -1 || String(t.NIP).toLowerCase().indexOf(q) !== -1;
+    });
+
+    tbody.innerHTML = list.length === 0
+      ? '<tr><td colspan="6" class="text-center text-muted">Tidak ada data guru.</td></tr>'
+      : list.map(function (t) {
+          var subNames = (t.SubjectIDs || []).map(function (id) { return subMap[id] || id; }).join(', ') || '-';
+          return '<tr>' +
+            '<td>' + escapeHtml(t.NIP) + '</td>' +
+            '<td><strong>' + escapeHtml(t.FullName) + '</strong></td>' +
+            '<td>' + escapeHtml(t.Username) + '</td>' +
+            '<td>' + escapeHtml(subNames) + '</td>' +
+            '<td>' + escapeHtml(t.Phone || '-') + '</td>' +
+            '<td class="flex-gap">' +
+              '<button class="btn btn-outline btn-sm" title="Edit" onclick="openTeacherModal(\'' + t.TeacherID + '\')"><i class="fa-solid fa-pen-to-square"></i></button>' +
+              '<button class="btn btn-danger btn-sm" title="Hapus" onclick="confirmDeleteTeacher(\'' + t.TeacherID + '\')"><i class="fa-solid fa-trash-can"></i></button>' +
+            '</td></tr>';
+        }).join('');
+  }
+
+  function openTeacherModal(teacherId) {
+    var t = STATE.master.teachers.find(function (x) { return x.TeacherID === teacherId; }) || {};
+    var subCheckboxes = STATE.master.subjects.map(function (s) {
+      var checked = (t.SubjectIDs || []).indexOf(s.SubjectID) !== -1 ? 'checked' : '';
+      return '<label class="flex-gap" style="margin-right:12px;"><input type="checkbox" name="tchSubjChk" value="' + s.SubjectID + '" ' + checked + '> ' + escapeHtml(s.SubjectName) + '</label>';
+    }).join('');
+
+    var body =
+      '<div class="form-grid-2">' +
+        '<div class="form-group"><label class="form-label">NIP (Opsional)</label><input id="mdlTchNip" class="form-control" value="' + escapeHtml(t.NIP || '') + '"></div>' +
+        '<div class="form-group"><label class="form-label">Nama Lengkap Guru *</label><input id="mdlTchName" class="form-control" value="' + escapeHtml(t.FullName || '') + '" required></div>' +
+        '<div class="form-group"><label class="form-label">Username Login *</label><input id="mdlTchUser" class="form-control" value="' + escapeHtml(t.Username || '') + '" required></div>' +
+        '<div class="form-group"><label class="form-label">Password ' + (teacherId ? '(Kosongkan jika tetap)' : '') + '</label><input id="mdlTchPass" type="password" class="form-control"></div>' +
+        '<div class="form-group"><label class="form-label">Nomor HP / WhatsApp</label><input id="mdlTchPhone" class="form-control" value="' + escapeHtml(t.Phone || '') + '"></div>' +
+      '</div>' +
+      '<div class="form-group"><label class="form-label">Mata Pelajaran yang Diampu</label><div class="flex-gap">' + (subCheckboxes || '<span class="text-muted">Belum ada mapel</span>') + '</div></div>';
+
+    var footer = '<button class="btn btn-outline" onclick="closeModal()">Batal</button>' +
+      '<button class="btn btn-primary" onclick="submitTeacherModal(\'' + (teacherId || '') + '\')">Simpan Guru</button>';
+    openModal(teacherId ? 'Edit Data Guru' : 'Tambah Guru Baru', body, footer);
+  }
+
+  function submitTeacherModal(teacherId) {
+    var chks = Array.from(document.querySelectorAll('input[name="tchSubjChk"]:checked')).map(function (c) { return c.value; });
+    var payload = {
+      TeacherID: teacherId || '',
+      NIP: document.getElementById('mdlTchNip').value,
+      FullName: document.getElementById('mdlTchName').value,
+      Username: document.getElementById('mdlTchUser').value,
+      Password: document.getElementById('mdlTchPass').value,
+      Phone: document.getElementById('mdlTchPhone').value,
+      SubjectIDs: chks
+    };
+    callBackend('saveTeacher', [STATE.token, payload], 'Menyimpan data guru...').then(function (res) {
+      if (res && res.success) {
+        clearClientCache();
+        closeModal();
+        showToast(res.message, 'success');
+        refreshTeacherData(true);
+      } else {
+        showToast((res && res.message) || 'Gagal menyimpan.', 'error');
+      }
+    });
+  }
+
+  function confirmDeleteTeacher(id) {
+    if (!confirm('Yakin ingin menghapus data guru ini?')) return;
+    callBackend('deleteTeacher', [STATE.token, id], 'Menghapus guru...').then(function (res) {
+      if (res && res.success) { clearClientCache(); showToast(res.message, 'success'); refreshTeacherData(true); }
+      else showToast((res && res.message) || 'Gagal menghapus.', 'error');
+    });
+  }
+
+  function renderSubjectsTable() {
+    var tbody = document.getElementById('subjectsTableBody');
+    if (!tbody) return;
+    var list = STATE.master.subjects;
+    tbody.innerHTML = list.length === 0
+      ? '<tr><td colspan="4" class="text-center text-muted">Belum ada mata pelajaran.</td></tr>'
+      : list.map(function (s) {
+          return '<tr>' +
+            '<td><span class="badge badge-primary">' + escapeHtml(s.SubjectCode) + '</span></td>' +
+            '<td><strong>' + escapeHtml(s.SubjectName) + '</strong></td>' +
+            '<td><code>' + escapeHtml(s.SubjectID) + '</code></td>' +
+            '<td class="flex-gap">' +
+              '<button class="btn btn-outline btn-sm" onclick="openSubjectModal(\'' + s.SubjectID + '\')"><i class="fa-solid fa-pen-to-square"></i></button>' +
+              '<button class="btn btn-danger btn-sm" onclick="confirmDeleteSubject(\'' + s.SubjectID + '\')"><i class="fa-solid fa-trash-can"></i></button>' +
+            '</td></tr>';
+        }).join('');
+  }
+
+  function openSubjectModal(subjectId) {
+    var s = STATE.master.subjects.find(function (x) { return x.SubjectID === subjectId; }) || {};
+    var body =
+      '<div class="form-group"><label class="form-label">Kode Mata Pelajaran *</label><input id="mdlSubCode" class="form-control" value="' + escapeHtml(s.SubjectCode || '') + '" placeholder="Misal: MTK"></div>' +
+      '<div class="form-group"><label class="form-label">Nama Mata Pelajaran *</label><input id="mdlSubName" class="form-control" value="' + escapeHtml(s.SubjectName || '') + '" placeholder="Misal: Matematika"></div>';
+    var footer = '<button class="btn btn-outline" onclick="closeModal()">Batal</button>' +
+      '<button class="btn btn-primary" onclick="submitSubjectModal(\'' + (subjectId || '') + '\')">Simpan</button>';
+    openModal(subjectId ? 'Edit Mata Pelajaran' : 'Tambah Mata Pelajaran', body, footer);
+  }
+
+  function submitSubjectModal(subjectId) {
+    var payload = {
+      SubjectID: subjectId || '',
+      SubjectCode: document.getElementById('mdlSubCode').value,
+      SubjectName: document.getElementById('mdlSubName').value
+    };
+    callBackend('saveSubject', [STATE.token, payload], 'Menyimpan mapel...').then(function (res) {
+      if (res && res.success) { clearClientCache(); closeModal(); showToast(res.message, 'success'); refreshTeacherData(true); }
+      else showToast((res && res.message) || 'Gagal.', 'error');
+    });
+  }
+
+  function confirmDeleteSubject(id) {
+    if (!confirm('Yakin hapus mata pelajaran ini?')) return;
+    callBackend('deleteSubject', [STATE.token, id], 'Menghapus mapel...').then(function (res) {
+      if (res && res.success) { clearClientCache(); showToast(res.message, 'success'); refreshTeacherData(true); }
+    });
+  }
+
+  function renderClassesTable() {
+    var tbody = document.getElementById('classesTableBody');
+    if (!tbody) return;
+    var list = STATE.master.classes;
+    tbody.innerHTML = list.length === 0
+      ? '<tr><td colspan="4" class="text-center text-muted">Belum ada data kelas.</td></tr>'
+      : list.map(function (c) {
+          return '<tr>' +
+            '<td><strong>' + escapeHtml(c.ClassName) + '</strong></td>' +
+            '<td>Kelas ' + escapeHtml(c.GradeLevel) + '</td>' +
+            '<td>' + (c.StudentCount || 0) + ' Siswa</td>' +
+            '<td class="flex-gap">' +
+              '<button class="btn btn-outline btn-sm" onclick="openClassModal(\'' + c.ClassID + '\')"><i class="fa-solid fa-pen-to-square"></i></button>' +
+              '<button class="btn btn-danger btn-sm" onclick="confirmDeleteClass(\'' + c.ClassID + '\')"><i class="fa-solid fa-trash-can"></i></button>' +
+            '</td></tr>';
+        }).join('');
+  }
+
+  function openClassModal(classId) {
+    var c = STATE.master.classes.find(function (x) { return x.ClassID === classId; }) || {};
+    var opts = '';
+    for (var g = 1; g <= 12; g++) {
+      opts += '<option value="' + g + '" ' + (String(c.GradeLevel || '10') === String(g) ? 'selected' : '') + '>Kelas ' + g + '</option>';
+    }
+    var body =
+      '<div class="form-group"><label class="form-label">Nama Kelas *</label><input id="mdlClsName" class="form-control" value="' + escapeHtml(c.ClassName || '') + '" placeholder="Misal: XI DKV 1"></div>' +
+      '<div class="form-group"><label class="form-label">Tingkat Kelas *</label><select id="mdlClsGrade" class="form-control">' + opts + '</select></div>';
+    var footer = '<button class="btn btn-outline" onclick="closeModal()">Batal</button>' +
+      '<button class="btn btn-primary" onclick="submitClassModal(\'' + (classId || '') + '\')">Simpan</button>';
+    openModal(classId ? 'Edit Data Kelas' : 'Tambah Kelas Baru', body, footer);
+  }
+
+  function submitClassModal(classId) {
+    var payload = {
+      ClassID: classId || '',
+      ClassName: document.getElementById('mdlClsName').value,
+      GradeLevel: document.getElementById('mdlClsGrade').value
+    };
+    callBackend('saveClass', [STATE.token, payload], 'Menyimpan kelas...').then(function (res) {
+      if (res && res.success) { clearClientCache(); closeModal(); showToast(res.message, 'success'); refreshTeacherData(true); }
+      else showToast((res && res.message) || 'Gagal.', 'error');
+    });
+  }
+
+  function confirmDeleteClass(id) {
+    if (!confirm('Yakin hapus kelas ini?')) return;
+    callBackend('deleteClass', [STATE.token, id], 'Menghapus kelas...').then(function (res) {
+      if (res && res.success) { clearClientCache(); showToast(res.message, 'success'); refreshTeacherData(true); }
+    });
+  }
+
+  function renderStudentsTable() {
+    var tbody = document.getElementById('studentsTableBody');
+    if (!tbody) return;
+    var sInp = document.getElementById('searchStudentInput');
+    var cInp = document.getElementById('filterStudentClass');
+    var q = ((sInp ? sInp.value : '') || '').toLowerCase();
+    var clsFilter = cInp ? cInp.value : '';
+    var list = STATE.master.students.filter(function (s) {
+      if (clsFilter && s.ClassID !== clsFilter) return false;
+      if (!q) return true;
+      return String(s.NIS).toLowerCase().indexOf(q) !== -1 ||
+        String(s.NISN).toLowerCase().indexOf(q) !== -1 ||
+        String(s.FullName).toLowerCase().indexOf(q) !== -1;
+    });
+
+    tbody.innerHTML = list.length === 0
+      ? '<tr><td colspan="7" class="text-center text-muted">Tidak ada data siswa.</td></tr>'
+      : list.map(function (s) {
+          var badge = s.IsLoggedIn
+            ? '<span class="badge badge-danger">Aktif / Terkunci</span>'
+            : '<span class="badge badge-muted">Offline</span>';
+          return '<tr>' +
+            '<td>' + escapeHtml(s.NIS) + '</td>' +
+            '<td>' + escapeHtml(s.NISN || '-') + '</td>' +
+            '<td><strong>' + escapeHtml(s.FullName) + '</strong></td>' +
+            '<td>' + escapeHtml(s.ClassName) + '</td>' +
+            '<td>' + escapeHtml(s.Username) + '</td>' +
+            '<td>' + badge + '</td>' +
+            '<td class="flex-gap">' +
+              '<button class="btn btn-warning btn-sm" title="Reset Login" onclick="handleResetStudentLogin(\'' + s.StudentID + '\')"><i class="fa-solid fa-unlock"></i></button>' +
+              '<button class="btn btn-outline btn-sm" title="Edit" onclick="openStudentModal(\'' + s.StudentID + '\')"><i class="fa-solid fa-pen-to-square"></i></button>' +
+              '<button class="btn btn-danger btn-sm" title="Hapus" onclick="confirmDeleteStudent(\'' + s.StudentID + '\')"><i class="fa-solid fa-trash-can"></i></button>' +
+            '</td></tr>';
+        }).join('');
+  }
+
+  function openStudentModal(studentId) {
+    var s = STATE.master.students.find(function (x) { return x.StudentID === studentId; }) || {};
+    var clsOpts = STATE.master.classes.map(function (c) {
+      return '<option value="' + c.ClassID + '" ' + (s.ClassID === c.ClassID ? 'selected' : '') + '>' + escapeHtml(c.ClassName) + '</option>';
+    }).join('');
+    var body =
+      '<div class="form-grid-2">' +
+        '<div class="form-group"><label class="form-label">NIS *</label><input id="mdlStuNis" class="form-control" value="' + escapeHtml(s.NIS || '') + '" required></div>' +
+        '<div class="form-group"><label class="form-label">NISN (Opsional)</label><input id="mdlStuNisn" class="form-control" value="' + escapeHtml(s.NISN || '') + '"></div>' +
+        '<div class="form-group"><label class="form-label">Nama Lengkap Siswa *</label><input id="mdlStuName" class="form-control" value="' + escapeHtml(s.FullName || '') + '" required></div>' +
+        '<div class="form-group"><label class="form-label">Kelas *</label><select id="mdlStuClass" class="form-control">' + clsOpts + '</select></div>' +
+        '<div class="form-group"><label class="form-label">Username Login (Default = NIS)</label><input id="mdlStuUser" class="form-control" value="' + escapeHtml(s.Username || '') + '"></div>' +
+        '<div class="form-group"><label class="form-label">Password (Default = NIS jika kosong)</label><input id="mdlStuPass" type="password" class="form-control"></div>' +
+      '</div>';
+    var footer = '<button class="btn btn-outline" onclick="closeModal()">Batal</button>' +
+      '<button class="btn btn-primary" onclick="submitStudentModal(\'' + (studentId || '') + '\')">Simpan Siswa</button>';
+    openModal(studentId ? 'Edit Data Siswa' : 'Tambah Siswa Baru', body, footer);
+  }
+
+  function submitStudentModal(studentId) {
+    var payload = {
+      StudentID: studentId || '',
+      NIS: document.getElementById('mdlStuNis').value,
+      NISN: document.getElementById('mdlStuNisn').value,
+      FullName: document.getElementById('mdlStuName').value,
+      ClassID: document.getElementById('mdlStuClass').value,
+      Username: document.getElementById('mdlStuUser').value,
+      Password: document.getElementById('mdlStuPass').value
+    };
+    callBackend('saveStudent', [STATE.token, payload], 'Menyimpan siswa...').then(function (res) {
+      if (res && res.success) { clearClientCache(); closeModal(); showToast(res.message, 'success'); refreshTeacherData(true); }
+      else showToast((res && res.message) || 'Gagal.', 'error');
+    });
+  }
+
+  function confirmDeleteStudent(id) {
+    if (!confirm('Yakin ingin menghapus data siswa ini?')) return;
+    callBackend('deleteStudent', [STATE.token, id], 'Menghapus siswa...').then(function (res) {
+      if (res && res.success) { clearClientCache(); showToast(res.message, 'success'); refreshTeacherData(true); }
+    });
+  }
+
+  function handleResetStudentLogin(studentId) {
+    callBackend('resetStudentLogin', [STATE.token, studentId], 'Mereset kunci login...').then(function (res) {
+      if (res && res.success) {
+        clearClientCache();
+        showToast(res.message, 'success');
+        refreshTeacherData(true);
+      }
+    });
+  }
+
+  function downloadStudentExcelTemplate() {
+    var ws = XLSX.utils.json_to_sheet([
+      { NIS: '2026001', NISN: '0081234567', Nama: 'Ahmad Fauzi', Kelas: 'X DKV 1', Username: '2026001', Password: '123' },
+      { NIS: '2026002', NISN: '0081234568', Nama: 'Siti Aminah', Kelas: 'X DKV 1', Username: '', Password: '' }
+    ]);
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Template_Siswa');
+    XLSX.writeFile(wb, 'Template_Impor_Siswa_CBT_Pro.xlsx');
+  }
+
+  function handleImportStudentExcel(e) {
+    var file = e.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function (ev) {
+      var data = new Uint8Array(ev.target.result);
+      var wb = XLSX.read(data, { type: 'array' });
+      var firstSheet = wb.Sheets[wb.SheetNames[0]];
+      var jsonRows = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+      callBackend('importStudentsBatch', [STATE.token, jsonRows], 'Mengimpor data siswa...').then(function (res) {
+        e.target.value = '';
+        if (res && res.success) { clearClientCache(); showToast(res.message, 'success'); refreshTeacherData(true); }
+        else showToast((res && res.message) || 'Gagal impor.', 'error');
+      });
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  /* =========================================================
+   * BANK SOAL & EDITOR BUTIR SOAL
+   * ========================================================= */
+
+  function renderBanksTable() {
+    var tbody = document.getElementById('banksTableBody');
+    if (!tbody) return;
+    var list = STATE.master.banks;
+    tbody.innerHTML = list.length === 0
+      ? '<tr><td colspan="8" class="text-center text-muted">Belum ada bank soal.</td></tr>'
+      : list.map(function (b) {
+          return '<tr>' +
+            '<td><strong>' + escapeHtml(b.BankTitle) + '</strong></td>' +
+            '<td>' + escapeHtml(b.SubjectName) + '</td>' +
+            '<td>Kelas ' + escapeHtml(b.ClassLevel) + '</td>' +
+            '<td>' + escapeHtml(b.Topic) + '</td>' +
+            '<td>' + escapeHtml(b.LearningObjective || '-') + '</td>' +
+            '<td>' + escapeHtml(b.TeacherName) + '</td>' +
+            '<td><span class="badge badge-primary">' + b.QuestionCount + ' Soal</span></td>' +
+            '<td class="flex-gap">' +
+              '<button class="btn btn-secondary btn-sm" onclick="openQuestionsForBank(\'' + b.BankID + '\')"><i class="fa-solid fa-list"></i> Soal</button>' +
+              '<button class="btn btn-outline btn-sm" onclick="openBankModal(\'' + b.BankID + '\')"><i class="fa-solid fa-pen-to-square"></i></button>' +
+              '<button class="btn btn-danger btn-sm" onclick="confirmDeleteBank(\'' + b.BankID + '\')"><i class="fa-solid fa-trash-can"></i></button>' +
+            '</td></tr>';
+        }).join('');
+  }
+
+  function openQuestionsForBank(bankId) {
+    navigateTo('soal', { bankId: bankId }, 'Buka Daftar Soal');
+  }
+
+  function openBankModal(bankId) {
+    var b = STATE.master.banks.find(function (x) { return x.BankID === bankId; }) || {};
+    var subOpts = STATE.master.subjects.map(function (s) {
+      return '<option value="' + s.SubjectID + '" ' + (b.SubjectID === s.SubjectID ? 'selected' : '') + '>' + escapeHtml(s.SubjectName) + '</option>';
+    }).join('');
+    var tchOpts = STATE.master.teachers.map(function (t) {
+      return '<option value="' + t.TeacherID + '" ' + (b.TeacherID === t.TeacherID ? 'selected' : '') + '>' + escapeHtml(t.FullName) + '</option>';
+    }).join('');
+    var lvlOpts = '';
+    for (var i = 1; i <= 12; i++) {
+      lvlOpts += '<option value="' + i + '" ' + (String(b.ClassLevel || '10') === String(i) ? 'selected' : '') + '>Kelas ' + i + '</option>';
+    }
+    var body =
+      '<div class="form-grid-2">' +
+        '<div class="form-group"><label class="form-label">Judul Bank Soal *</label><input id="mdlBnkTitle" class="form-control" value="' + escapeHtml(b.BankTitle || '') + '"></div>' +
+        '<div class="form-group"><label class="form-label">Mata Pelajaran *</label><select id="mdlBnkSubj" class="form-control">' + subOpts + '</select></div>' +
+        '<div class="form-group"><label class="form-label">Tingkat Kelas *</label><select id="mdlBnkLevel" class="form-control">' + lvlOpts + '</select></div>' +
+        '<div class="form-group"><label class="form-label">Guru Penyusun</label><select id="mdlBnkTeacher" class="form-control">' + tchOpts + '</select></div>' +
+      '</div>' +
+      '<div class="form-group"><label class="form-label">Materi atau Topik Pembelajaran *</label><input id="mdlBnkTopic" class="form-control" value="' + escapeHtml(b.Topic || '') + '"></div>' +
+      '<div class="form-group"><label class="form-label">Tujuan Pembelajaran (TP)</label><textarea id="mdlBnkObj" class="form-control" rows="2">' + escapeHtml(b.LearningObjective || '') + '</textarea></div>';
+    var footer = '<button class="btn btn-outline" onclick="closeModal()">Batal</button>' +
+      '<button class="btn btn-primary" onclick="submitBankModal(\'' + (bankId || '') + '\')">Simpan Bank Soal</button>';
+    openModal(bankId ? 'Edit Bank Soal' : 'Buat Bank Soal Baru', body, footer);
+  }
+
+  function submitBankModal(bankId) {
+    var payload = {
+      BankID: bankId || '',
+      BankTitle: document.getElementById('mdlBnkTitle').value,
+      SubjectID: document.getElementById('mdlBnkSubj').value,
+      ClassLevel: document.getElementById('mdlBnkLevel').value,
+      TeacherID: document.getElementById('mdlBnkTeacher').value,
+      Topic: document.getElementById('mdlBnkTopic').value,
+      LearningObjective: document.getElementById('mdlBnkObj').value
+    };
+    callBackend('saveQuestionBank', [STATE.token, payload], 'Menyimpan bank soal...').then(function (res) {
+      if (res && res.success) { clearClientCache(); closeModal(); showToast(res.message, 'success'); refreshTeacherData(true); }
+      else showToast((res && res.message) || 'Gagal.', 'error');
+    });
+  }
+
+  function confirmDeleteBank(bankId) {
+    if (!confirm('Hapus Bank Soal ini beserta SELURUH butir soal di dalamnya?')) return;
+    callBackend('deleteQuestionBank', [STATE.token, bankId], 'Menghapus bank soal...').then(function (res) {
+      if (res && res.success) { clearClientCache(); showToast(res.message, 'success'); refreshTeacherData(true); }
+    });
+  }
+
+  function debouncedLoadQuestions() {
+    if (_qFilterDebounceTimer) clearTimeout(_qFilterDebounceTimer);
+    _qFilterDebounceTimer = setTimeout(function () {
+      loadFilteredQuestions(true);
+    }, 350);
+  }
+
+  function loadFilteredQuestions(silent) {
+    if (!document.getElementById('questionsTableBody')) return;
+    var bEl = document.getElementById('filterQBank');
+    var sEl = document.getElementById('filterQSubject');
+    var lEl = document.getElementById('filterQClassLevel');
+    var tEl = document.getElementById('filterQType');
+    var tpEl = document.getElementById('filterQTopic');
+    var filters = {
+      BankID: bEl ? bEl.value : '',
+      SubjectID: sEl ? sEl.value : '',
+      ClassLevel: lEl ? lEl.value : '',
+      QuestionType: tEl ? tEl.value : '',
+      Topic: tpEl ? tpEl.value : ''
+    };
+    if (silent !== false) setSyncBadge(true);
+    callBackend('getQuestionsByFilter', [STATE.token, filters], silent === false ? 'Memuat daftar soal...' : null).then(function (res) {
+      setSyncBadge(false);
+      STATE.questionsList = (res && res.questions) || [];
+      renderQuestionsTable();
+    }).catch(function () {
+      setSyncBadge(false);
+    });
+  }
+
+  function renderQuestionsTable() {
+    var tbody = document.getElementById('questionsTableBody');
+    if (!tbody) return;
+    if (STATE.questionsList.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">Belum ada soal sesuai filter.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = STATE.questionsList.map(function (q, idx) {
+      var imgHtml = q.QuestionImageURL ? '<br><img src="' + escapeHtml(q.QuestionImageURL) + '" style="max-height:70px;border-radius:6px;margin-top:6px;">' : '';
+      return '<tr>' +
+        '<td>' + (idx + 1) + '</td>' +
+        '<td><strong>' + escapeHtml(q.BankTitle) + '</strong><br><small class="text-muted">' + escapeHtml(q.SubjectName) + ' • Kelas ' + escapeHtml(q.ClassLevel) + '</small></td>' +
+        '<td><span class="badge badge-primary">' + escapeHtml(q.QuestionType) + '</span></td>' +
+        '<td><div>' + formatRichText(q.QuestionText) + '</div>' + imgHtml + '</td>' +
+        '<td><span class="badge badge-success">' + escapeHtml(q.AnswerKey) + '</span></td>' +
+        '<td>Bobot: <strong>' + q.Weight + '</strong><br><small class="text-muted">' + escapeHtml(q.Difficulty) + '</small></td>' +
+        '<td class="flex-gap">' +
+          '<button class="btn btn-outline btn-sm" title="Edit Soal" onclick="openQuestionModal(\'' + q.QuestionID + '\')"><i class="fa-solid fa-pen-to-square"></i></button>' +
+          '<button class="btn btn-secondary btn-sm" title="Pindah Bank Soal" onclick="openMoveQuestionModal(\'' + q.QuestionID + '\')"><i class="fa-solid fa-arrow-right-arrow-left"></i></button>' +
+          '<button class="btn btn-danger btn-sm" title="Hapus" onclick="confirmDeleteQuestion(\'' + q.QuestionID + '\')"><i class="fa-solid fa-trash-can"></i></button>' +
+        '</td></tr>';
+    }).join('');
+    triggerMathJax(tbody);
+  }
+
+  var _editorOptionsDraft = [];
+
+  function openQuestionModal(questionId) {
+    var fqEl = document.getElementById('filterQBank');
+    var q = STATE.questionsList.find(function (x) { return x.QuestionID === questionId; }) || {
+      BankID: (fqEl ? fqEl.value : '') || (STATE.master.banks[0] ? STATE.master.banks[0].BankID : ''),
+      QuestionType: 'PG',
+      Difficulty: 'Sedang',
+      Weight: 1,
+      ScoringMode: 'PARTIAL',
+      QuestionText: '',
+      QuestionImageURL: '',
+      Discussion: '',
+      Options: [
+        { OptionLabel: 'A', OptionText: '', OptionImageURL: '', PairText: '', IsCorrect: true },
+        { OptionLabel: 'B', OptionText: '', OptionImageURL: '', PairText: '', IsCorrect: false },
+        { OptionLabel: 'C', OptionText: '', OptionImageURL: '', PairText: '', IsCorrect: false },
+        { OptionLabel: 'D', OptionText: '', OptionImageURL: '', PairText: '', IsCorrect: false }
+      ]
+    };
+
+    _editorOptionsDraft = JSON.parse(JSON.stringify(q.Options || []));
+    var bankOpts = STATE.master.banks.map(function (b) {
+      return '<option value="' + b.BankID + '" ' + (q.BankID === b.BankID ? 'selected' : '') + '>' + escapeHtml(b.BankTitle) + '</option>';
+    }).join('');
+
+    var body =
+      '<div class="form-grid-3">' +
+        '<div class="form-group"><label class="form-label">Bank Soal *</label><select id="mdlQBank" class="form-control">' + bankOpts + '</select></div>' +
+        '<div class="form-group"><label class="form-label">Jenis Soal *</label><select id="mdlQType" class="form-control" onchange="onEditorTypeChange()">' +
+          '<option value="PG" ' + (q.QuestionType === 'PG' ? 'selected' : '') + '>Pilihan Ganda (PG)</option>' +
+          '<option value="PGK" ' + (q.QuestionType === 'PGK' ? 'selected' : '') + '>PG Kompleks (PGK)</option>' +
+          '<option value="MENJODOHKAN" ' + (q.QuestionType === 'MENJODOHKAN' ? 'selected' : '') + '>Menjodohkan</option>' +
+          '<option value="BENAR_SALAH" ' + (q.QuestionType === 'BENAR_SALAH' ? 'selected' : '') + '>Benar / Salah</option>' +
+        '</select></div>' +
+        '<div class="form-group"><label class="form-label">Tingkat Kesulitan</label><select id="mdlQDiff" class="form-control">' +
+          '<option value="Mudah" ' + (q.Difficulty === 'Mudah' ? 'selected' : '') + '>Mudah</option>' +
+          '<option value="Sedang" ' + (q.Difficulty === 'Sedang' ? 'selected' : '') + '>Sedang</option>' +
+          '<option value="Sukar" ' + (q.Difficulty === 'Sukar' ? 'selected' : '') + '>Sukar</option>' +
+        '</select></div>' +
+      '</div>' +
+      '<div class="form-grid-2">' +
+        '<div class="form-group"><label class="form-label">Bobot Nilai Soal *</label><input id="mdlQWeight" type="number" step="0.5" min="0.5" class="form-control" value="' + (q.Weight || 1) + '"></div>' +
+        '<div id="mdlQScoringGroup" class="form-group ' + (q.QuestionType === 'PGK' ? '' : 'hidden') + '"><label class="form-label">Metode Penilaian PGK</label><select id="mdlQScoring" class="form-control">' +
+          '<option value="PARTIAL" ' + (q.ScoringMode === 'PARTIAL' ? 'selected' : '') + '>PARTIAL (Proporsional)</option>' +
+          '<option value="FULL" ' + (q.ScoringMode === 'FULL' ? 'selected' : '') + '>FULL (Harus Sempurna)</option>' +
+        '</select></div>' +
+      '</div>' +
+      '<div class="form-group">' +
+        '<label class="form-label">Teks Pertanyaan *</label>' +
+        '<div class="rt-toolbar">' +
+          '<button type="button" class="btn btn-outline btn-sm" onclick="insertTagToQText(\'<b>\', \'</b>\')"><b>B</b></button>' +
+          '<button type="button" class="btn btn-outline btn-sm" onclick="insertTagToQText(\'<i>\', \'</i>\')"><i>I</i></button>' +
+          '<button type="button" class="btn btn-outline btn-sm" onclick="insertTagToQText(\'<ul><li>\', \'</li></ul>\')"><i class="fa-solid fa-list-ul"></i></button>' +
+          '<button type="button" class="btn btn-outline btn-sm" onclick="insertTagToQText(\'$\\\\frac{a}{b}$\', \'\')">\\frac</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" onclick="insertTagToQText(\'$x^2$\', \'\')">x²</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" onclick="insertTagToQText(\'$\\\\sqrt{x}$\', \'\')">√</button>' +
+        '</div>' +
+        '<textarea id="mdlQText" class="form-control" rows="4" oninput="updateQRealtimePreview()">' + escapeHtml(q.QuestionText || '') + '</textarea>' +
+      '</div>' +
+      '<div class="card" style="background:#f8fafc; padding:12px; margin-bottom:14px;">' +
+        '<div class="text-muted" style="font-size:11px; font-weight:700; margin-bottom:4px;">PRATINJAU TAMPILAN SISWA (REALTIME + MATHJAX)</div>' +
+        '<div id="mdlQRealtimePreview"></div>' +
+      '</div>' +
+      '<div class="form-grid-2">' +
+        '<div class="form-group"><label class="form-label">URL Gambar Soal (Opsional)</label><input id="mdlQImageUrl" class="form-control" value="' + escapeHtml(q.QuestionImageURL || '') + '"></div>' +
+        '<div class="form-group"><label class="form-label">Atau Unggah Gambar Soal ke Drive</label><input id="mdlQImageFile" type="file" accept="image/*" class="form-control"></div>' +
+      '</div>' +
+      '<div class="form-group">' +
+        '<div class="flex-between mb-2"><label class="form-label" style="margin:0;">Opsi Jawaban / Pernyataan</label><button type="button" class="btn btn-outline btn-sm" onclick="addEditorOptionRow()">+ Tambah Baris Opsi / Pernyataan</button></div>' +
+        '<div id="mdlOptionsContainer"></div>' +
+      '</div>' +
+      '<div class="form-group"><label class="form-label">Pembahasan Soal (Opsional)</label><textarea id="mdlQDiscussion" class="form-control" rows="2">' + escapeHtml(q.Discussion || '') + '</textarea></div>';
+
+    var footer = '<button class="btn btn-outline" onclick="closeModal()">Batal</button>' +
+      '<button class="btn btn-primary" onclick="submitQuestionModal(\'' + (questionId || '') + '\')">Simpan Butir Soal</button>';
+    openModal(questionId ? 'Edit Butir Soal' : 'Tambah Butir Soal Baru', body, footer, true);
+    renderEditorOptions();
+    updateQRealtimePreview();
+  }
+
+  function insertTagToQText(openTag, closeTag) {
+    var ta = document.getElementById('mdlQText');
+    var start = ta.selectionStart;
+    var end = ta.selectionEnd;
+    var sel = ta.value.substring(start, end);
+    ta.value = ta.value.substring(0, start) + openTag + sel + closeTag + ta.value.substring(end);
+    updateQRealtimePreview();
+  }
+
+  function updateQRealtimePreview() {
+    var el = document.getElementById('mdlQRealtimePreview');
+    if (!el) return;
+    el.innerHTML = formatRichText(document.getElementById('mdlQText').value);
+    triggerMathJax(el);
+  }
+
+  function onEditorTypeChange() {
+    var t = document.getElementById('mdlQType').value;
+    document.getElementById('mdlQScoringGroup').classList.toggle('hidden', t !== 'PGK');
+    renderEditorOptions();
+  }
+
+  function addEditorOptionRow() {
+    var t = document.getElementById('mdlQType').value;
+    var nextLabel = (t === 'PG' || t === 'PGK')
+      ? String.fromCharCode(65 + _editorOptionsDraft.length)
+      : String(_editorOptionsDraft.length + 1);
+    _editorOptionsDraft.push({
+      OptionLabel: nextLabel,
+      OptionText: '',
+      OptionImageURL: '',
+      PairText: t === 'BENAR_SALAH' ? 'BENAR' : '',
+      IsCorrect: false
+    });
+    renderEditorOptions();
+  }
+
+  function removeEditorOptionRow(idx) {
+    _editorOptionsDraft.splice(idx, 1);
+    renderEditorOptions();
+  }
+
+  function renderEditorOptions() {
+    var container = document.getElementById('mdlOptionsContainer');
+    var t = document.getElementById('mdlQType').value;
+    container.innerHTML = _editorOptionsDraft.map(function (o, idx) {
+      var label = (t === 'PG' || t === 'PGK') ? String.fromCharCode(65 + idx) : String(idx + 1);
+      o.OptionLabel = label;
+
+      var rightControl = '';
+      if (t === 'PG') {
+        rightControl = '<label class="flex-gap"><input type="radio" name="mdlPgCorrect" ' + (o.IsCorrect ? 'checked' : '') + ' onchange="setEditorPgCorrect(' + idx + ')"> Kunci (' + label + ')</label>';
+      } else if (t === 'PGK') {
+        rightControl = '<label class="flex-gap"><input type="checkbox" ' + (o.IsCorrect ? 'checked' : '') + ' onchange="_editorOptionsDraft[' + idx + '].IsCorrect=this.checked"> Benar (' + label + ')</label>';
+      } else if (t === 'MENJODOHKAN') {
+        rightControl = '<input class="form-control" placeholder="Pasangan Jawaban Benar" value="' + escapeHtml(o.PairText || '') + '" oninput="_editorOptionsDraft[' + idx + '].PairText=this.value">';
+      } else {
+        var bs = (o.PairText || 'BENAR').toUpperCase();
+        rightControl = '<select class="form-control" onchange="_editorOptionsDraft[' + idx + '].PairText=this.value">' +
+          '<option value="BENAR" ' + (bs === 'BENAR' ? 'selected' : '') + '>Kunci: BENAR</option>' +
+          '<option value="SALAH" ' + (bs === 'SALAH' ? 'selected' : '') + '>Kunci: SALAH</option></select>';
+      }
+
+      return '<div class="card" style="padding:10px; margin-bottom:8px; background:#f8fafc;">' +
+        '<div class="form-grid-2" style="align-items:center;">' +
+          '<input class="form-control" placeholder="Teks Opsi / Pernyataan ' + label + '" value="' + escapeHtml(o.OptionText || '') + '" oninput="_editorOptionsDraft[' + idx + '].OptionText=this.value">' +
+          '<div class="flex-gap">' + rightControl +
+            '<button type="button" class="btn btn-danger btn-sm" onclick="removeEditorOptionRow(' + idx + ')"><i class="fa-solid fa-trash"></i></button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="form-grid-2 mt-1">' +
+          '<input class="form-control" placeholder="URL Gambar Opsi (Opsional)" value="' + escapeHtml(o.OptionImageURL || '') + '" oninput="_editorOptionsDraft[' + idx + '].OptionImageURL=this.value">' +
+          '<input type="file" accept="image/*" class="form-control mdl-opt-img-file" data-idx="' + idx + '">' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function setEditorPgCorrect(idx) {
+    _editorOptionsDraft.forEach(function (o, i) { o.IsCorrect = (i === idx); });
+  }
+
+  function submitQuestionModal(questionId) {
+    var qType = document.getElementById('mdlQType').value;
+    var payload = {
+      QuestionID: questionId || '',
+      BankID: document.getElementById('mdlQBank').value,
+      QuestionType: qType,
+      Difficulty: document.getElementById('mdlQDiff').value,
+      Weight: parseFloat(document.getElementById('mdlQWeight').value) || 1,
+      ScoringMode: document.getElementById('mdlQScoring').value,
+      QuestionText: document.getElementById('mdlQText').value,
+      QuestionImageURL: document.getElementById('mdlQImageUrl').value,
+      Discussion: document.getElementById('mdlQDiscussion').value,
+      Options: JSON.parse(JSON.stringify(_editorOptionsDraft))
+    };
+
+    var tasks = [];
+    var qFile = document.getElementById('mdlQImageFile').files[0];
+    if (qFile) {
+      tasks.push(readFileAsBase64(qFile).then(function (b64) {
+        payload.questionImageBase64 = b64;
+        payload.questionImageMime = qFile.type;
+      }));
+    }
+
+    document.querySelectorAll('.mdl-opt-img-file').forEach(function (inp) {
+      var idx = parseInt(inp.getAttribute('data-idx'), 10);
+      if (inp.files && inp.files[0]) {
+        var f = inp.files[0];
+        tasks.push(readFileAsBase64(f).then(function (b64) {
+          payload.Options[idx].imageBase64 = b64;
+          payload.Options[idx].imageMime = f.type;
+        }));
+      }
+    });
+
+    Promise.all(tasks).then(function () {
+      return callBackend('saveQuestionItem', [STATE.token, payload], 'Menyimpan butir soal...');
+    }).then(function (res) {
+      if (res && res.success) {
+        clearClientCache();
+        closeModal();
+        showToast(res.message, 'success');
+        loadFilteredQuestions(true);
+      } else {
+        showToast((res && res.message) || 'Gagal menyimpan soal.', 'error');
+      }
+    });
+  }
+
+  function openMoveQuestionModal(questionId) {
+    var bankOpts = STATE.master.banks.map(function (b) {
+      return '<option value="' + b.BankID + '">' + escapeHtml(b.BankTitle) + ' (' + escapeHtml(b.SubjectName) + ')</option>';
+    }).join('');
+    openModal(
+      'Pindahkan Soal ke Bank Lain',
+      '<div class="form-group"><label class="form-label">Pilih Bank Soal Tujuan</label><select id="mdlMoveTargetBank" class="form-control">' + bankOpts + '</select></div>',
+      '<button class="btn btn-outline" onclick="closeModal()">Batal</button><button class="btn btn-primary" onclick="submitMoveQuestion(\'' + questionId + '\')">Pindahkan</button>'
+    );
+  }
+
+  function submitMoveQuestion(questionId) {
+    var targetBankId = document.getElementById('mdlMoveTargetBank').value;
+    callBackend('moveQuestionToBank', [STATE.token, questionId, targetBankId], 'Memindahkan soal...').then(function (res) {
+      if (res && res.success) { clearClientCache(); closeModal(); showToast(res.message, 'success'); loadFilteredQuestions(true); }
+    });
+  }
+
+  function confirmDeleteQuestion(questionId) {
+    if (!confirm('Hapus butir soal ini?')) return;
+    callBackend('deleteQuestionItem', [STATE.token, questionId], 'Menghapus soal...').then(function (res) {
+      if (res && res.success) { clearClientCache(); showToast(res.message, 'success'); loadFilteredQuestions(true); }
+    });
+  }
+
+  /* =========================================================
+   * IMPOR SOAL WORD (.DOCX)
+   * ========================================================= */
+
+  function handleDownloadWordTemplate() {
+    callBackend('generateOfficialWordTemplate', [STATE.token], 'Membuat template Word (.docx)...').then(function (res) {
+      if (!res || !res.success) return;
+      var byteChars = atob(res.base64Docx);
+      var bytes = new Uint8Array(byteChars.length);
+      for (var i = 0; i < byteChars.length; i++) bytes[i] = byteChars.charCodeAt(i);
+      var blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = res.fileName || 'Template_Soal_CBT_Pro.docx';
+      a.click();
+    });
+  }
+
+  function handleParseWordDoc() {
+    var fileInp = document.getElementById('wordFileInput');
+    if (!fileInp.files || !fileInp.files[0]) {
+      showToast('Pilih file .docx terlebih dahulu.', 'warning');
+      return;
+    }
+    var f = fileInp.files[0];
+    readFileAsBase64(f).then(function (b64) {
+      return callBackend('parseWordDocumentForPreview', [STATE.token, { fileName: f.name, base64Data: b64 }], 'Mengekstrak dokumen Word & gambar...');
+    }).then(function (res) {
+      if (!res || !res.success) {
+        showToast((res && res.message) || 'Gagal membaca file Word.', 'error');
+        return;
+      }
+      STATE.wordPreviewList = res.questions || [];
+      document.getElementById('wordPreviewCard').classList.remove('hidden');
+      renderWordPreviewTable();
+      showToast(res.message, 'success');
+    });
+  }
+
+  function renderWordPreviewTable() {
+    var list = STATE.wordPreviewList;
+    var validCount = list.filter(function (x) { return x.isValid; }).length;
+    document.getElementById('wordStatTotal').textContent = 'Total: ' + list.length;
+    document.getElementById('wordStatValid').textContent = 'Valid: ' + validCount;
+    document.getElementById('wordStatInvalid').textContent = 'Perlu Perbaikan: ' + (list.length - validCount);
+
+    document.getElementById('wordPreviewBody').innerHTML = list.map(function (q, idx) {
+      var optsHtml = (q.Options || []).map(function (o) {
+        var oImg = o.OptionImageURL ? '<br><img src="' + escapeHtml(o.OptionImageURL) + '" style="max-height:48px;">' : '';
+        return '<div><strong>' + escapeHtml(o.OptionLabel) + '.</strong> ' + escapeHtml(o.OptionText) + (o.PairText ? ' => <em>' + escapeHtml(o.PairText) + '</em>' : '') + oImg + '</div>';
+      }).join('');
+      var statusBadge = q.isValid
+        ? '<span class="badge badge-success">Valid</span>'
+        : '<span class="badge badge-danger">' + escapeHtml((q.errors || []).join(' ')) + '</span>';
+      var qImg = q.QuestionImageURL ? '<br><img src="' + escapeHtml(q.QuestionImageURL) + '" style="max-height:60px;">' : '';
+      return '<tr>' +
+        '<td>' + (idx + 1) + '</td>' +
+        '<td><span class="badge badge-primary">' + escapeHtml(q.QuestionType) + '</span><br>Bobot: ' + q.Weight + '</td>' +
+        '<td>' + formatRichText(q.QuestionText) + qImg + '</td>' +
+        '<td>' + optsHtml + '</td>' +
+        '<td><span class="badge badge-success">' + escapeHtml(q.AnswerKeyRaw) + '</span></td>' +
+        '<td>' + statusBadge + '</td>' +
+        '<td class="flex-gap">' +
+          '<button class="btn btn-outline btn-sm" onclick="openFixWordPreviewModal(' + idx + ')"><i class="fa-solid fa-wrench"></i></button>' +
+          '<button class="btn btn-danger btn-sm" onclick="STATE.wordPreviewList.splice(' + idx + ',1);renderWordPreviewTable();"><i class="fa-solid fa-trash"></i></button>' +
+        '</td></tr>';
+    }).join('');
+  }
+
+  function openFixWordPreviewModal(idx) {
+    var q = STATE.wordPreviewList[idx];
+    var optsText = (q.Options || []).map(function (o) {
+      if (q.QuestionType === 'PG' || q.QuestionType === 'PGK') return o.OptionLabel + '. ' + o.OptionText;
+      return o.OptionLabel + ': ' + o.OptionText + ' => ' + o.PairText;
+    }).join('\n');
+    var body =
+      '<div class="form-grid-2">' +
+        '<div class="form-group"><label class="form-label">Jenis Soal</label><select id="fixWType" class="form-control">' +
+          '<option value="PG" ' + (q.QuestionType === 'PG' ? 'selected' : '') + '>PG</option>' +
+          '<option value="PGK" ' + (q.QuestionType === 'PGK' ? 'selected' : '') + '>PGK</option>' +
+          '<option value="MENJODOHKAN" ' + (q.QuestionType === 'MENJODOHKAN' ? 'selected' : '') + '>MENJODOHKAN</option>' +
+          '<option value="BENAR_SALAH" ' + (q.QuestionType === 'BENAR_SALAH' ? 'selected' : '') + '>BENAR_SALAH</option>' +
+        '</select></div>' +
+        '<div class="form-group"><label class="form-label">Kunci Jawaban</label><input id="fixWKey" class="form-control" value="' + escapeHtml(q.AnswerKeyRaw) + '"></div>' +
+      '</div>' +
+      '<div class="form-group"><label class="form-label">Teks Pertanyaan</label><textarea id="fixWText" class="form-control" rows="3">' + escapeHtml(q.QuestionText) + '</textarea></div>' +
+      '<div class="form-group"><label class="form-label">Opsi / Pasangan (1 baris per opsi)</label><textarea id="fixWOpts" class="form-control" rows="5">' + escapeHtml(optsText) + '</textarea></div>';
+    openModal('Perbaiki Butir Soal Impor #' + (idx + 1), body,
+      '<button class="btn btn-outline" onclick="closeModal()">Batal</button><button class="btn btn-primary" onclick="saveFixWordPreview(' + idx + ')">Simpan Perbaikan</button>', true);
+  }
+
+  function saveFixWordPreview(idx) {
+    var q = STATE.wordPreviewList[idx];
+    q.QuestionType = document.getElementById('fixWType').value;
+    q.AnswerKeyRaw = document.getElementById('fixWKey').value.trim();
+    q.QuestionText = document.getElementById('fixWText').value.trim();
+    var lines = document.getElementById('fixWOpts').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+    var keyParts = q.AnswerKeyRaw.split(/[,;]/).map(function (x) { return x.trim().toUpperCase(); });
+    q.Options = lines.map(function (ln, i) {
+      if (q.QuestionType === 'PG' || q.QuestionType === 'PGK') {
+        var m = ln.match(/^([A-Z])[\.\)]\s*(.+)$/i);
+        var lbl = m ? m[1].toUpperCase() : String.fromCharCode(65 + i);
+        var txt = m ? m[2] : ln;
+        return { OptionLabel: lbl, OptionText: txt, OptionImageURL: '', PairText: '', IsCorrect: keyParts.indexOf(lbl) !== -1 };
+      }
+      var m2 = ln.match(/^(\d+)[\:\.]\s*(.+?)\s*=>\s*(.+)$/);
+      return {
+        OptionLabel: m2 ? m2[1] : String(i + 1),
+        OptionText: m2 ? m2[2] : ln,
+        OptionImageURL: '',
+        PairText: m2 ? m2[3] : 'BENAR',
+        IsCorrect: true
+      };
+    });
+    q.errors = [];
+    if (!q.QuestionText) q.errors.push('Teks pertanyaan kosong.');
+    if (q.Options.length < 2) q.errors.push('Minimal 2 opsi.');
+    q.isValid = q.errors.length === 0;
+    closeModal();
+    renderWordPreviewTable();
+  }
+
+  function resetWordPreview() {
+    STATE.wordPreviewList = [];
+    document.getElementById('wordPreviewCard').classList.add('hidden');
+    document.getElementById('wordFileInput').value = '';
+  }
+
+  function handleCommitWordImport() {
+    var bankId = document.getElementById('wordImportBankSelect').value;
+    if (!bankId) { showToast('Pilih target Bank Soal terlebih dahulu.', 'warning'); return; }
+    var valid = STATE.wordPreviewList.filter(function (q) { return q.isValid; });
+    if (valid.length === 0) { showToast('Tidak ada soal berstatus Valid untuk disimpan.', 'error'); return; }
+    callBackend('commitWordImportQuestions', [STATE.token, bankId, valid], 'Menyimpan ' + valid.length + ' soal ke Bank Soal...').then(function (res) {
+      if (res && res.success) {
+        clearClientCache();
+        showToast(res.message, 'success');
+        resetWordPreview();
+        refreshTeacherData(true);
+      }
+    });
+  }
+</script>

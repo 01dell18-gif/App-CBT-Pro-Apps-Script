@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><?= pageTitle ?> - <?= schoolName ?> | CBT Pro</title>
+  <?!= include('HeadAssets'); ?>
+  <?!= include('StyleCSS'); ?>
+</head>
+<body data-page="<?= currentPage ?>" data-role="GURU">
+  <section id="teacherAppView" class="app-layout">
+    <?!= include('Sidebar'); ?>
+    <div class="main-area">
+      <?!= include('Header'); ?>
+      <main class="content-body">
+        <!-- 9. Menu Impor Soal Word (.docx) (ImporWord.html) -->
+        <section id="tabWordImport" class="teacher-tab">
+          <div class="page-header">
+            <div>
+              <h2 class="page-title">Impor Soal Word (.docx)</h2>
+              <p class="page-subtitle">Ekstrak teks, kunci jawaban, dan gambar langsung dari dokumen Microsoft Word</p>
+            </div>
+            <button type="button" class="btn btn-outline" onclick="handleDownloadWordTemplate()"><i class="fa-solid fa-download"></i> Download Template Resmi Word (.docx)</button>
+          </div>
+
+          <div class="card">
+            <h3 class="card-title"><i class="fa-solid fa-upload"></i> Langkah 1: Pilih Bank Soal &amp; Dokumen Word</h3>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label class="form-label">Target Bank Soal *</label>
+                <select id="wordImportBankSelect" class="form-control"></select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Pilih File Word (.docx) *</label>
+                <input id="wordFileInput" type="file" accept=".docx" class="form-control">
+              </div>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="handleParseWordDoc()">
+              <i class="fa-solid fa-magnifying-glass"></i> Baca &amp; Validasi Dokumen Word
+            </button>
+          </div>
+
+          <div id="wordPreviewCard" class="card hidden">
+            <div class="flex-between mb-2">
+              <div class="flex-gap">
+                <h3 class="card-title" style="margin:0;">Langkah 2: Pratinjau Hasil Ekstraksi</h3>
+                <span id="wordStatTotal" class="badge badge-primary">Total: 0</span>
+                <span id="wordStatValid" class="badge badge-success">Valid: 0</span>
+                <span id="wordStatInvalid" class="badge badge-danger">Perlu Perbaikan: 0</span>
+              </div>
+              <div class="flex-gap">
+                <button type="button" class="btn btn-outline btn-sm" onclick="resetWordPreview()">Batal / Reset</button>
+                <button type="button" class="btn btn-success btn-sm" onclick="handleCommitWordImport()"><i class="fa-solid fa-check"></i> Setujui &amp; Simpan ke Bank Soal</button>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr><th>No</th><th>Jenis &amp; Bobot</th><th>Teks Soal &amp; Gambar Soal</th><th>Rincian Opsi / Pasangan &amp; Gambar Opsi</th><th>Kunci Jawaban</th><th>Status Validasi</th><th>Perbaiki / Hapus</th></tr>
+                </thead>
+                <tbody id="wordPreviewBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </section>
+
+  <?!= include('CommonOverlays'); ?>
+  <?!= include('ModalVersion'); ?>
+  <?!= include('AppJS'); ?>
+  <?!= include('AppExamJS'); ?>
+</body>
+</html>

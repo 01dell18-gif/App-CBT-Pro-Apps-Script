@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><?= pageTitle ?> - <?= schoolName ?> | CBT Pro</title>
+  <?!= include('HeadAssets'); ?>
+  <?!= include('StyleCSS'); ?>
+</head>
+<body data-page="<?= currentPage ?>" data-role="GURU">
+  <section id="teacherAppView" class="app-layout">
+    <?!= include('Sidebar'); ?>
+    <div class="main-area">
+      <?!= include('Header'); ?>
+      <main class="content-body">
+        <!-- 1. Menu Dashboard Utama (Dashboard.html) -->
+        <section id="tabDashboard" class="teacher-tab">
+          <div class="page-header">
+            <div>
+              <h2 class="page-title">Dashboard Utama</h2>
+              <p class="page-subtitle">Ringkasan sistem ujian berbasis komputer secara real-time</p>
+            </div>
+            <div class="flex-gap">
+              <a href="<?= appUrl ?>?page=portal" target="_top" class="btn btn-outline" onclick="return handleNavClick(event, 'portal')" title="Lihat Tampilan Web Publik Siswa">
+                <i class="fa-solid fa-globe text-primary"></i> Kunjungi Web Publik
+              </a>
+              <a href="<?= appUrl ?>?page=impor-word" target="_top" class="btn btn-outline" onclick="return handleNavClick(event, 'impor-word')">
+                <i class="fa-solid fa-file-word"></i> Impor Soal Word
+              </a>
+              <a href="<?= appUrl ?>?page=ujian" target="_top" class="btn btn-primary" onclick="return handleNavClick(event, 'ujian')">
+                <i class="fa-solid fa-plus"></i> Buat Jadwal Ujian
+              </a>
+            </div>
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-icon" style="background:#dbeafe; color:#1e3a8a;"><i class="fa-solid fa-users"></i></div>
+              <div><div id="statTotalStudents" class="stat-value">0</div><div class="stat-label">Total Siswa Terdaftar</div></div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon" style="background:#dcfce7; color:#166534;"><i class="fa-solid fa-chalkboard-user"></i></div>
+              <div><div id="statTotalTeachers" class="stat-value">0</div><div class="stat-label">Total Guru Pengelola</div></div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon" style="background:#fef3c7; color:#92400e;"><i class="fa-solid fa-folder-open"></i></div>
+              <div><div id="statTotalBanks" class="stat-value">0</div><div class="stat-label">Bank Soal Tersedia</div></div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon" style="background:#e0f2fe; color:#0369a1;"><i class="fa-solid fa-list-check"></i></div>
+              <div><div id="statTotalQuestions" class="stat-value">0</div><div class="stat-label">Total Butir Soal</div></div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon" style="background:#fee2e2; color:#991b1b;"><i class="fa-solid fa-bolt"></i></div>
+              <div><div id="statActiveExams" class="stat-value">0</div><div class="stat-label">Ujian Sedang Aktif</div></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="flex-between mb-2">
+              <h3 class="card-title" style="margin:0;"><i class="fa-solid fa-clock-rotate-left"></i> Daftar Ujian Terbaru</h3>
+              <a href="<?= appUrl ?>?page=ujian" target="_top" class="btn btn-outline btn-sm" onclick="return handleNavClick(event, 'ujian')">Lihat Semua Ujian</a>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Nama Ujian</th>
+                    <th>Mata Pelajaran</th>
+                    <th>Tanggal &amp; Jam</th>
+                    <th>Durasi</th>
+                    <th>Jumlah Soal</th>
+                    <th>Token</th>
+                    <th>Status</th>
+                    <th>Peserta Selesai</th>
+                  </tr>
+                </thead>
+                <tbody id="dashboardRecentExamsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </section>
+
+  <?!= include('CommonOverlays'); ?>
+  <?!= include('ModalVersion'); ?>
+  <?!= include('AppJS'); ?>
+  <?!= include('AppExamJS'); ?>
+</body>
+</html>

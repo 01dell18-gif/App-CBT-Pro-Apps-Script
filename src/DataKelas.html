@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><?= pageTitle ?> - <?= schoolName ?> | CBT Pro</title>
+  <?!= include('HeadAssets'); ?>
+  <?!= include('StyleCSS'); ?>
+</head>
+<body data-page="<?= currentPage ?>" data-role="GURU">
+  <section id="teacherAppView" class="app-layout">
+    <?!= include('Sidebar'); ?>
+    <div class="main-area">
+      <?!= include('Header'); ?>
+      <main class="content-body">
+        <!-- 5. Menu Data Kelas (DataKelas.html) -->
+        <section id="tabClasses" class="teacher-tab">
+          <div class="page-header">
+            <div>
+              <h2 class="page-title">Data Kelas</h2>
+              <p class="page-subtitle">Kelola rombongan belajar dan tingkat kelas</p>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="openClassModal()"><i class="fa-solid fa-plus"></i> Tambah Kelas</button>
+          </div>
+          <div class="card">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead><tr><th>Nama Kelas</th><th>Tingkat Kelas</th><th>Jumlah Siswa</th><th>Aksi</th></tr></thead>
+                <tbody id="classesTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </section>
+
+  <?!= include('CommonOverlays'); ?>
+  <?!= include('ModalVersion'); ?>
+  <?!= include('AppJS'); ?>
+  <?!= include('AppExamJS'); ?>
+</body>
+</html>

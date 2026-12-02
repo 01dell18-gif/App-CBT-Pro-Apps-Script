@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><?= pageTitle ?> - <?= schoolName ?> | CBT Pro</title>
+  <?!= include('HeadAssets'); ?>
+  <?!= include('StyleCSS'); ?>
+</head>
+<body data-page="<?= currentPage ?>" data-role="GURU">
+  <section id="teacherAppView" class="app-layout">
+    <?!= include('Sidebar'); ?>
+    <div class="main-area">
+      <?!= include('Header'); ?>
+      <main class="content-body">
+        <!-- 3. Menu Data Guru (DataGuru.html) -->
+        <section id="tabTeachers" class="teacher-tab">
+          <div class="page-header">
+            <div>
+              <h2 class="page-title">Data Guru Pengelola</h2>
+              <p class="page-subtitle">Kelola akun guru dan admin pengelola ujian</p>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="openTeacherModal()"><i class="fa-solid fa-plus"></i> Tambah Guru</button>
+          </div>
+          <div class="card">
+            <div class="form-group" style="max-width:340px;">
+              <input id="searchTeacherInput" type="text" class="form-control" placeholder="Cari nama atau NIP guru..." oninput="renderTeachersTable()">
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr><th>NIP</th><th>Nama Lengkap</th><th>Username</th><th>Mata Pelajaran Diampu</th><th>No. HP</th><th>Aksi</th></tr>
+                </thead>
+                <tbody id="teachersTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </section>
+
+  <?!= include('CommonOverlays'); ?>
+  <?!= include('ModalVersion'); ?>
+  <?!= include('AppJS'); ?>
+  <?!= include('AppExamJS'); ?>
+</body>
+</html>

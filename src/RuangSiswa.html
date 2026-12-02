@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><?= pageTitle ?> - <?= schoolName ?> | CBT Pro</title>
+  <?!= include('HeadAssets'); ?>
+  <?!= include('StyleCSS'); ?>
+</head>
+<body data-page="ruang-siswa" data-role="SISWA">
+  <!-- Lobby / Dashboard Siswa (Standalone Page) -->
+  <section id="studentDashboardView">
+    <header class="student-topbar">
+      <div class="flex-gap">
+        <img id="stuTopbarLogo" src="<?= schoolLogo ?>" alt="Logo" style="width:38px;height:38px;object-fit:contain;border-radius:8px;" onerror="this.src='<?= fallbackLogo ?>'">
+        <div>
+          <strong id="stuTopbarSchoolName"><?= schoolName ?></strong>
+          <div id="stuTopbarAcademic" class="text-muted" style="font-size:11.5px;"><?= academicSub ?></div>
+        </div>
+      </div>
+      <div class="flex-gap">
+        <a href="<?= appUrl ?>?page=portal" target="_top" class="btn btn-outline btn-sm" onclick="return handleNavClick(event, 'portal')">
+          <i class="fa-solid fa-globe"></i> <span class="hide-on-mobile">Web Publik</span>
+        </a>
+        <span class="badge badge-primary"><i class="fa-solid fa-user-graduate"></i> <span id="stuTopbarIdentity">Siswa</span></span>
+        <button type="button" class="btn btn-outline btn-sm" onclick="loadStudentDashboard()"><i class="fa-solid fa-rotate"></i> Refresh</button>
+        <button type="button" class="btn btn-danger btn-sm" onclick="handleLogout()"><i class="fa-solid fa-right-from-bracket"></i> Keluar</button>
+      </div>
+    </header>
+
+    <div class="student-container">
+      <div class="welcome-banner">
+        <h2 id="stuWelcomeHeading" style="margin:0 0 6px;">Selamat Datang!</h2>
+        <div id="stuWelcomeMeta" style="opacity:0.92; font-size:13.5px;">NIS: - • Kelas: -</div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title"><i class="fa-solid fa-file-pen"></i> Daftar Ujian Tersedia Untuk Kelas Anda</h3>
+        <div id="studentAvailableExamsGrid" class="exam-cards-grid"></div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title"><i class="fa-solid fa-clock-rotate-left"></i> Riwayat Ujian yang Telah Dikerjakan</h3>
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr><th>Nama Ujian</th><th>Mata Pelajaran</th><th>Waktu Pengumpulan</th><th>Benar / Salah</th><th>Nilai Akhir</th><th>Status</th><th>Pembahasan</th></tr>
+            </thead>
+            <tbody id="studentHistoryBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <?!= include('CommonOverlays'); ?>
+  <?!= include('ModalVersion'); ?>
+  <?!= include('AppJS'); ?>
+  <?!= include('AppExamJS'); ?>
+</body>
+</html>

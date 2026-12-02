@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><?= pageTitle ?> - <?= schoolName ?> | CBT Pro</title>
+  <?!= include('HeadAssets'); ?>
+  <?!= include('StyleCSS'); ?>
+</head>
+<body data-page="<?= currentPage ?>" data-role="GURU">
+  <section id="teacherAppView" class="app-layout">
+    <?!= include('Sidebar'); ?>
+    <div class="main-area">
+      <?!= include('Header'); ?>
+      <main class="content-body">
+        <!-- 2. Menu Identitas Sekolah & Pengaturan Database (Pengaturan.html) -->
+        <section id="tabSettings" class="teacher-tab">
+          <div class="page-header">
+            <div>
+              <h2 class="page-title">Identitas Sekolah &amp; Sistem</h2>
+              <p class="page-subtitle">Pusat pengaturan profil sekolah, link logo Drive, zona waktu, dan koneksi database Spreadsheet</p>
+            </div>
+            <div class="flex-gap">
+              <a id="settingLinkSpreadsheet" href="#" target="_blank" class="btn btn-outline btn-sm">
+                <i class="fa-solid fa-file-excel text-success"></i> Buka Database Spreadsheet
+              </a>
+              <a id="settingLinkDrive" href="#" target="_blank" class="btn btn-outline btn-sm">
+                <i class="fa-solid fa-folder-open text-warning"></i> Buka Folder Drive
+              </a>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="handleInitDatabaseStructure()">
+                <i class="fa-solid fa-database"></i> Sinkronisasi Struktur DB
+              </button>
+            </div>
+          </div>
+
+          <!-- Kotak Informasi Penyimpanan Dinamis Database -->
+          <div class="setting-db-box">
+            <div class="setting-db-box-icon">
+              <i class="fa-solid fa-cloud-arrow-up"></i>
+            </div>
+            <div style="flex:1;">
+              <h4 style="margin:0 0 4px; font-size:14.5px; font-weight:700; color:#1e40af;">
+                Penyimpanan Terpusat di Database Spreadsheet &amp; Google Drive
+              </h4>
+              <p style="margin:0; font-size:12.5px; line-height:1.55; color:#1e3a8a;">
+                Seluruh konfigurasi web (Logo, Folder Media Drive, Identitas Sekolah, Akun Guru &amp; Akun Siswa) disimpan secara dinamis di Spreadsheet database pada sheet <strong>Settings</strong>, <strong>Teachers</strong>, dan <strong>Students</strong>. Anda dapat memperbarui informasi kapan saja melalui formulir di bawah ini atau mengedit sheet langsung tanpa perlu mengubah kode script.
+              </p>
+            </div>
+          </div>
+
+          <!-- Pratinjau Logo Aktif dari Database -->
+          <div class="card">
+            <h3 class="card-title"><i class="fa-solid fa-image"></i> Logo Sekolah Aktif (Tersimpan di Database)</h3>
+            <div class="setting-logo-preview-box">
+              <img id="settingLogoPreviewImg" src="<?= schoolLogo ?>" alt="Logo Sekolah" class="setting-logo-img" onerror="this.src='<?= fallbackLogo ?>'">
+              <div style="flex:1;">
+                <div style="font-weight:700; font-size:13.5px; margin-bottom:2px;" id="settingLogoPreviewTitle">Logo Terpasang Saat Ini</div>
+                <div style="font-size:12px; color:var(--text-muted); margin-bottom:8px;">Logo ini otomatis digunakan pada Navbar Web Publik, Halaman Login, Kop Kartu Ujian, dan Laporan Hasil Siswa.</div>
+                <div style="font-size:11.5px; color:#1d4ed8; word-break:break-all;" id="settingLogoPreviewUrlText">-</div>
+              </div>
+            </div>
+
+            <form id="schoolSettingsForm" onsubmit="handleSaveSettings(event)">
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label class="form-label">Nama Sekolah *</label>
+                  <input id="setSchoolName" type="text" class="form-control" required placeholder="Contoh: SMK Negeri 1 Jakarta">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Tahun Pelajaran *</label>
+                  <input id="setAcademicYear" type="text" class="form-control" placeholder="2026/2027" required>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Semester *</label>
+                  <select id="setSemester" class="form-control" required>
+                    <option value="Ganjil">Ganjil</option>
+                    <option value="Genap">Genap</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Zona Waktu Sekolah *</label>
+                  <select id="setTimezone" class="form-control" required>
+                    <option value="WIB">WIB (Asia/Jakarta - UTC+7)</option>
+                    <option value="WITA">WITA (Asia/Makassar - UTC+8)</option>
+                    <option value="WIT">WIT (Asia/Jayapura - UTC+9)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Nama Kepala Sekolah *</label>
+                  <input id="setPrincipalName" type="text" class="form-control" required placeholder="Nama lengkap &amp; gelar">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">NIP Kepala Sekolah</label>
+                  <input id="setPrincipalNip" type="text" class="form-control" placeholder="Contoh: 19800101 200501 1 001">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Alamat Lengkap Sekolah</label>
+                  <input id="setSchoolAddress" type="text" class="form-control" placeholder="Jl. Pendidikan No. 1, Kota ...">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">URL / File ID Logo Sekolah di Google Drive</label>
+                  <input id="setSchoolLogoUrl" type="text" class="form-control" placeholder="Tautan share Google Drive atau ID file logo" oninput="previewLogoUrlInput(this.value)">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">ID / Link Folder Google Drive Penyimpanan Media Ujian</label>
+                  <input id="setDriveFolderId" type="text" class="form-control" placeholder="ID folder Drive (tempat upload gambar soal &amp; logo)">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">ID / Link Google Spreadsheet Database (Ganti Database)</label>
+                  <input id="setSpreadsheetId" type="text" class="form-control" placeholder="ID atau Link Google Sheet">
+                </div>
+              </div>
+
+              <div class="form-group mt-2">
+                <label class="form-label">Unggah Logo Baru dari Komputer (PNG / JPG / WebP)</label>
+                <div style="font-size:12px; color:var(--text-muted); margin-bottom:6px;">Jika memilih file di bawah ini, file logo akan diunggah otomatis ke Google Drive dan linknya disimpan ke database.</div>
+                <input id="setLogoFileInput" type="file" class="form-control" accept="image/*" onchange="previewLocalLogoFile(this)">
+              </div>
+
+              <div class="flex-gap mt-3">
+                <button type="submit" class="btn btn-primary btn-lg">
+                  <i class="fa-solid fa-floppy-disk"></i> Simpan ke Database
+                </button>
+                <button type="button" class="btn btn-outline btn-lg" onclick="populateSettingsForm()">
+                  <i class="fa-solid fa-rotate-left"></i> Batal / Reset
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
+      </main>
+    </div>
+  </section>
+
+  <?!= include('CommonOverlays'); ?>
+  <?!= include('ModalVersion'); ?>
+  <?!= include('AppJS'); ?>
+  <?!= include('AppExamJS'); ?>
+</body>
+</html>

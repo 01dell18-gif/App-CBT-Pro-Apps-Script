@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><?= pageTitle ?> - <?= schoolName ?> | CBT Pro</title>
+  <?!= include('HeadAssets'); ?>
+  <?!= include('StyleCSS'); ?>
+</head>
+<body data-page="<?= currentPage ?>" data-role="GURU">
+  <section id="teacherAppView" class="app-layout">
+    <?!= include('Sidebar'); ?>
+    <div class="main-area">
+      <?!= include('Header'); ?>
+      <main class="content-body">
+        <!-- 8. Menu Editor & Daftar Soal (KelolaSoal.html) -->
+        <section id="tabQuestions" class="teacher-tab">
+          <div class="page-header">
+            <div>
+              <h2 class="page-title">Editor &amp; Daftar Soal</h2>
+              <p class="page-subtitle">Buat soal PG, PG Kompleks, Menjodohkan, dan Benar/Salah dengan LaTeX &amp; Gambar</p>
+            </div>
+            <div class="flex-gap">
+              <a href="<?= appUrl ?>?page=impor-word" target="_top" class="btn btn-outline" onclick="return handleNavClick(event, 'impor-word')"><i class="fa-solid fa-file-word"></i> Impor dari Word</a>
+              <button type="button" class="btn btn-primary" onclick="openQuestionModal()"><i class="fa-solid fa-plus"></i> Tambah Soal Baru</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="form-grid-3 mb-2">
+              <select id="filterQBank" class="form-control" onchange="loadFilteredQuestions()"></select>
+              <select id="filterQSubject" class="form-control" onchange="loadFilteredQuestions()"></select>
+              <select id="filterQClassLevel" class="form-control" onchange="loadFilteredQuestions()">
+                <option value="">-- Semua Tingkat Kelas --</option>
+                <option value="1">Kelas 1</option><option value="2">Kelas 2</option><option value="3">Kelas 3</option>
+                <option value="4">Kelas 4</option><option value="5">Kelas 5</option><option value="6">Kelas 6</option>
+                <option value="7">Kelas 7</option><option value="8">Kelas 8</option><option value="9">Kelas 9</option>
+                <option value="10">Kelas 10</option><option value="11">Kelas 11</option><option value="12">Kelas 12</option>
+              </select>
+            </div>
+            <div class="form-grid-2 mb-3">
+              <select id="filterQType" class="form-control" onchange="loadFilteredQuestions()">
+                <option value="">-- Semua Jenis Soal --</option>
+                <option value="PG">Pilihan Ganda (PG)</option>
+                <option value="PGK">Pilihan Ganda Kompleks (PGK)</option>
+                <option value="MENJODOHKAN">Menjodohkan</option>
+                <option value="BENAR_SALAH">Benar / Salah</option>
+              </select>
+              <input id="filterQTopic" type="text" class="form-control" placeholder="Filter Materi / Topik..." oninput="debouncedLoadQuestions()">
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr><th>No</th><th>Bank Soal &amp; Mapel</th><th>Jenis</th><th>Pertanyaan &amp; Gambar</th><th>Kunci Jawaban</th><th>Bobot &amp; Kesulitan</th><th>Aksi</th></tr>
+                </thead>
+                <tbody id="questionsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </section>
+
+  <?!= include('CommonOverlays'); ?>
+  <?!= include('ModalVersion'); ?>
+  <?!= include('AppJS'); ?>
+  <?!= include('AppExamJS'); ?>
+</body>
+</html>

@@ -1,0 +1,120 @@
+<!-- Sidebar Navigasi Akordion & Drawer Mobile - True MPA Links (Sidebar.html) -->
+<aside id="teacherSidebar" class="sidebar no-print">
+  <div class="sidebar-header">
+    <img id="sidebarSchoolLogo" class="sidebar-logo" src="<?= schoolLogo ?>" alt="Logo" onerror="this.src='<?= fallbackLogo ?>'">
+    <div style="flex:1; min-width:0;">
+      <div class="sidebar-brand-name">CBT Pro</div>
+      <div id="sidebarSchoolSub" class="sidebar-brand-sub">Panel Guru &amp; Admin</div>
+    </div>
+    <button type="button" class="sidebar-close-btn" onclick="toggleSidebar()" aria-label="Tutup Menu">
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+  </div>
+
+  <nav class="sidebar-nav">
+    <!-- Grup 1: MENU UTAMA -->
+    <div class="sidebar-group <?= activeGroup === 'main' ? 'open' : '' ?>" id="group_main" data-group="main">
+      <button type="button" class="sidebar-group-header" onclick="toggleSidebarGroup('main')">
+        <span class="group-title-text"><i class="fa-solid fa-layer-group group-icon"></i> MENU UTAMA</span>
+        <i class="fa-solid fa-chevron-down group-chevron"></i>
+      </button>
+      <div class="sidebar-group-items">
+        <a href="<?= appUrl ?>?page=dashboard" target="_top" class="nav-item <?= currentPage === 'dashboard' ? 'active' : '' ?>" data-page="dashboard" onclick="return handleNavClick(event, 'dashboard')">
+          <i class="fa-solid fa-gauge-high"></i> Dashboard Utama
+        </a>
+        <a href="<?= appUrl ?>?page=pengaturan" target="_top" class="nav-item <?= currentPage === 'pengaturan' ? 'active' : '' ?>" data-page="pengaturan" onclick="return handleNavClick(event, 'pengaturan')">
+          <i class="fa-solid fa-school"></i> Identitas Sekolah
+        </a>
+        <a href="<?= appUrl ?>?page=portal" target="_top" class="nav-item nav-item-public" data-page="portal" onclick="return handleNavClick(event, 'portal')" title="Lihat Tampilan Web Publik Siswa">
+          <i class="fa-solid fa-globe"></i> Web Publik Siswa
+        </a>
+      </div>
+    </div>
+
+    <!-- Grup 2: DATA MASTER -->
+    <div class="sidebar-group <?= activeGroup === 'master' ? 'open' : '' ?>" id="group_master" data-group="master">
+      <button type="button" class="sidebar-group-header" onclick="toggleSidebarGroup('master')">
+        <span class="group-title-text"><i class="fa-solid fa-database group-icon"></i> DATA MASTER</span>
+        <i class="fa-solid fa-chevron-down group-chevron"></i>
+      </button>
+      <div class="sidebar-group-items">
+        <a href="<?= appUrl ?>?page=guru" target="_top" class="nav-item <?= currentPage === 'guru' ? 'active' : '' ?>" data-page="guru" onclick="return handleNavClick(event, 'guru')">
+          <i class="fa-solid fa-chalkboard-user"></i> Data Guru
+        </a>
+        <a href="<?= appUrl ?>?page=mapel" target="_top" class="nav-item <?= currentPage === 'mapel' ? 'active' : '' ?>" data-page="mapel" onclick="return handleNavClick(event, 'mapel')">
+          <i class="fa-solid fa-book"></i> Mata Pelajaran
+        </a>
+        <a href="<?= appUrl ?>?page=kelas" target="_top" class="nav-item <?= currentPage === 'kelas' ? 'active' : '' ?>" data-page="kelas" onclick="return handleNavClick(event, 'kelas')">
+          <i class="fa-solid fa-door-open"></i> Data Kelas
+        </a>
+        <a href="<?= appUrl ?>?page=siswa" target="_top" class="nav-item <?= currentPage === 'siswa' ? 'active' : '' ?>" data-page="siswa" onclick="return handleNavClick(event, 'siswa')">
+          <i class="fa-solid fa-user-graduate"></i> Data Siswa &amp; Impor
+        </a>
+      </div>
+    </div>
+
+    <!-- Grup 3: MANAJEMEN SOAL -->
+    <div class="sidebar-group <?= activeGroup === 'questions' ? 'open' : '' ?>" id="group_questions" data-group="questions">
+      <button type="button" class="sidebar-group-header" onclick="toggleSidebarGroup('questions')">
+        <span class="group-title-text"><i class="fa-solid fa-file-circle-question group-icon"></i> MANAJEMEN SOAL</span>
+        <i class="fa-solid fa-chevron-down group-chevron"></i>
+      </button>
+      <div class="sidebar-group-items">
+        <a href="<?= appUrl ?>?page=bank-soal" target="_top" class="nav-item <?= currentPage === 'bank-soal' ? 'active' : '' ?>" data-page="bank-soal" onclick="return handleNavClick(event, 'bank-soal')">
+          <i class="fa-solid fa-folder-tree"></i> Bank Soal
+        </a>
+        <a href="<?= appUrl ?>?page=soal" target="_top" class="nav-item <?= currentPage === 'soal' ? 'active' : '' ?>" data-page="soal" onclick="return handleNavClick(event, 'soal')">
+          <i class="fa-solid fa-pen-to-square"></i> Editor &amp; Daftar Soal
+        </a>
+        <a href="<?= appUrl ?>?page=impor-word" target="_top" class="nav-item <?= currentPage === 'impor-word' ? 'active' : '' ?>" data-page="impor-word" onclick="return handleNavClick(event, 'impor-word')">
+          <i class="fa-solid fa-file-word"></i> Impor Soal Word (.docx)
+        </a>
+      </div>
+    </div>
+
+    <!-- Grup 4: PELAKSANAAN & EVALUASI -->
+    <div class="sidebar-group <?= activeGroup === 'evaluation' ? 'open' : '' ?>" id="group_evaluation" data-group="evaluation">
+      <button type="button" class="sidebar-group-header" onclick="toggleSidebarGroup('evaluation')">
+        <span class="group-title-text"><i class="fa-solid fa-chart-pie group-icon"></i> PELAKSANAAN &amp; EVALUASI</span>
+        <i class="fa-solid fa-chevron-down group-chevron"></i>
+      </button>
+      <div class="sidebar-group-items">
+        <a href="<?= appUrl ?>?page=ujian" target="_top" class="nav-item <?= currentPage === 'ujian' ? 'active' : '' ?>" data-page="ujian" onclick="return handleNavClick(event, 'ujian')">
+          <i class="fa-solid fa-calendar-check"></i> Manajemen Ujian
+        </a>
+        <a href="<?= appUrl ?>?page=hasil" target="_top" class="nav-item <?= currentPage === 'hasil' ? 'active' : '' ?>" data-page="hasil" onclick="return handleNavClick(event, 'hasil')">
+          <i class="fa-solid fa-square-poll-vertical"></i> Laporan Hasil Ujian
+        </a>
+        <a href="<?= appUrl ?>?page=analisis" target="_top" class="nav-item <?= currentPage === 'analisis' ? 'active' : '' ?>" data-page="analisis" onclick="return handleNavClick(event, 'analisis')">
+          <i class="fa-solid fa-chart-line"></i> Analisis Butir Soal
+        </a>
+        <a href="<?= appUrl ?>?page=monitoring" target="_top" class="nav-item <?= currentPage === 'monitoring' ? 'active' : '' ?>" data-page="monitoring" onclick="return handleNavClick(event, 'monitoring')">
+          <i class="fa-solid fa-desktop"></i> Monitoring &amp; Reset Login
+        </a>
+        <a href="<?= appUrl ?>?page=cetak" target="_top" class="nav-item <?= currentPage === 'cetak' ? 'active' : '' ?>" data-page="cetak" onclick="return handleNavClick(event, 'cetak')">
+          <i class="fa-solid fa-print"></i> Cetak Kartu &amp; Daftar Hadir
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Bagian Bawah Navbar: Indikator Versi Modern & Tombol Keluar -->
+  <div class="sidebar-footer">
+    <button type="button" class="sidebar-version-btn" onclick="openVersionModal()" title="Klik untuk melihat catatan rilis &amp; fitur versi ini">
+      <div class="sidebar-version-left">
+        <span class="version-dot"></span>
+        <span class="version-text">CBT Pro <strong>v<?= appVersion ?></strong></span>
+      </div>
+      <div class="sidebar-version-right">
+        <span class="version-tag">Pro</span>
+        <i class="fa-solid fa-circle-info version-info-icon"></i>
+      </div>
+    </button>
+    <button type="button" class="btn btn-danger btn-logout" style="width:100%;" onclick="handleLogout()">
+      <i class="fa-solid fa-right-from-bracket"></i> Keluar
+    </button>
+  </div>
+</aside>
+
+<!-- Mobile Sidebar Backdrop Overlay -->
+<div id="sidebarBackdrop" class="sidebar-backdrop hidden" onclick="toggleSidebar()"></div>

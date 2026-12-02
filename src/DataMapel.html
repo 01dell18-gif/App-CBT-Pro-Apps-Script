@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><?= pageTitle ?> - <?= schoolName ?> | CBT Pro</title>
+  <?!= include('HeadAssets'); ?>
+  <?!= include('StyleCSS'); ?>
+</head>
+<body data-page="<?= currentPage ?>" data-role="GURU">
+  <section id="teacherAppView" class="app-layout">
+    <?!= include('Sidebar'); ?>
+    <div class="main-area">
+      <?!= include('Header'); ?>
+      <main class="content-body">
+        <!-- 4. Menu Mata Pelajaran (DataMapel.html) -->
+        <section id="tabSubjects" class="teacher-tab">
+          <div class="page-header">
+            <div>
+              <h2 class="page-title">Mata Pelajaran</h2>
+              <p class="page-subtitle">Master daftar mata pelajaran sekolah</p>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="openSubjectModal()"><i class="fa-solid fa-plus"></i> Tambah Mata Pelajaran</button>
+          </div>
+          <div class="card">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead><tr><th>Kode Mapel</th><th>Nama Mata Pelajaran</th><th>ID Sistem</th><th>Aksi</th></tr></thead>
+                <tbody id="subjectsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </section>
+
+  <?!= include('CommonOverlays'); ?>
+  <?!= include('ModalVersion'); ?>
+  <?!= include('AppJS'); ?>
+  <?!= include('AppExamJS'); ?>
+</body>
+</html>

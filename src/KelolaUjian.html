@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><?= pageTitle ?> - <?= schoolName ?> | CBT Pro</title>
+  <?!= include('HeadAssets'); ?>
+  <?!= include('StyleCSS'); ?>
+</head>
+<body data-page="<?= currentPage ?>" data-role="GURU">
+  <section id="teacherAppView" class="app-layout">
+    <?!= include('Sidebar'); ?>
+    <div class="main-area">
+      <?!= include('Header'); ?>
+      <main class="content-body">
+        <!-- 10. Menu Manajemen Ujian (KelolaUjian.html) -->
+        <section id="tabExams" class="teacher-tab">
+          <div class="page-header">
+            <div>
+              <h2 class="page-title">Manajemen Ujian</h2>
+              <p class="page-subtitle">Atur jadwal ujian, token akses, KKM, acak soal/opsi, dan publikasi nilai</p>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="openExamModal()"><i class="fa-solid fa-plus"></i> Buat Ujian Baru</button>
+          </div>
+          <div class="card">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Nama Ujian &amp; Mapel</th><th>Kelas Peserta</th><th>Jadwal Pelaksanaan</th><th>Durasi &amp; Soal</th><th>Token</th><th>KKM &amp; Publikasi</th><th>Status</th><th>Aksi</th></tr>
+                </thead>
+                <tbody id="examsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </section>
+
+  <?!= include('CommonOverlays'); ?>
+  <?!= include('ModalVersion'); ?>
+  <?!= include('AppJS'); ?>
+  <?!= include('AppExamJS'); ?>
+</body>
+</html>
